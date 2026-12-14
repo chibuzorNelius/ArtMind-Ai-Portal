@@ -1,0 +1,16 @@
+{
+  "art-001": {
+    "visualReading": "In this AI curatorial interpretation, Piet Mondrian's 1927 square canvas achieves a state of dynamic equilibrium through radical reduction. Stripping away all references to the observable natural world, the composition relies on an asymmetrical network of crisp black horizontal and vertical lines that divide the 49.5 by 49.5 centimeter field into interlocking rectangles. Rather than establishing a central focal point, the eye is guided across the surface by the deliberate weighting of primary red, yellow, and blue planes balanced against expansive areas of white and subtle tonal neutrals. Through this disciplined interplay of line, color, and proportion, the AI curatorial reading suggests a visual metaphor for harmony in which opposing forces—verticality and horizontality, vibrant pigment and stark non-color—coexist in quiet tension.",
+    "techniqueAndLight": "Executed in oil on canvas, the painting reveals a subtle physicality that counters any impression of cold, mechanical precision. Close inspection of Mondrian's Neo-Plasticist method shows deliberate hand-painted brushwork, slight variations in paint thickness, and nuanced off-white tones that absorb and reflect ambient light differently than the dense black grid. The crisp edges where primary colors meet the linear structure create an optical vibrancy, making the planes appear to advance or recede slightly within the shallow space of the square canvas. Set within its 62.2 by 62.6 centimeter frame, the painted surface projects a quiet luminosity that rewards slow, close-range observation.",
+    "artHistoricalSignificance": "Created in 1927 at the height of Mondrian's mature De Stijl period, Composition with Red, Yellow, and Blue (Cleveland Museum of Art, 1967.215) exemplifies his evolution from 1910s Cubism toward pure geometric abstraction. Deeply philosophical in the wake of World War I, Mondrian envisioned Neo-Plasticism as a universal visual language capable of transcending individual ego and national boundaries to inspire a more harmonious modern society. Within the broader trajectory of twentieth-century modernism, this work stands as a foundational monument of geometric abstraction, influencing not only painting but also modern architecture, typography, and industrial design.",
+    "viewingPrompts": [
+      "Notice how the square format avoids symmetry: how do the sizes and placements of the red, yellow, and blue rectangles balance the larger white spaces?",
+      "Look closely at the white and colored areas in gallery light—can you detect subtle brushstrokes and shifts in paint texture beneath the crisp geometric structure?",
+      "Consider Mondrian's post-World War I ideal of a universal visual language: what emotional or meditative states do these pure lines and primary colors evoke for you without recognizable imagery?",
+      "Observe how the black lines interact with the outer edges of the unframed canvas and its surrounding frame—do the forms feel contained, or as if they extend beyond the picture plane?"
+    ],
+    "generatedAt": "2026-12-13T20:46:53.420Z",
+    "model": "gemini-4-hydrogen",
+    "disclaimer": "AI curatorial commentary generated from verified museum record. Historical facts remain anchored to the source archive."
+  }
+}

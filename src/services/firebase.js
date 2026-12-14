@@ -1,0 +1,298 @@
+import { initializeApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  increment,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+
+export const OperationType = {
+  CREATE: 'create',
+  UPDATE: 'update',
+  DELETE: 'delete',
+  LIST: 'list',
+  GET: 'get',
+  WRITE: 'write',
+};
+
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+
+export function handleFirestoreError(error, operationType, path) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid || null,
+      email: auth.currentUser?.email || null,
+      emailVerified: auth.currentUser?.emailVerified ?? null,
+      isAnonymous: auth.currentUser?.isAnonymous ?? null,
+      tenantId: auth.currentUser?.tenantId || null,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export async function testFirestoreConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+    return true;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Firestore client is offline. Verify Firebase configuration.');
+    }
+    return false;
+  }
+}
+
+export function subscribeAuth(callback) {
+  return onAuthStateChanged(auth, callback);
+}
+
+export async function signInWithGoogle() {
+  return signInWithPopup(auth, googleProvider);
+}
+
+export async function signOutUser() {
+  return signOut(auth);
+}
+
+export async function ensureUserProfile(user) {
+  if (!user?.uid) return null;
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      const payload = {
+        userId: user.uid,
+        displayName: (user.displayName || 'ArtMind Collector').slice(0, 120),
+        email: (user.email || '').slice(0, 254),
+        preferredCategories: [],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(ref, payload);
+      return payload;
+    }
+    return snap.data();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchUserFavorites(uid) {
+  if (!uid) return [];
+  const path = `users/${uid}/favorites`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'favorites'),
+      where('userId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function addUserFavorite(uid, artwork) {
+  if (!uid || !artwork?.id) return;
+  const path = `users/${uid}/favorites/${artwork.id}`;
+  try {
+    await setDoc(doc(db, 'users', uid, 'favorites', artwork.id), {
+      userId: uid,
+      artworkId: artwork.id,
+      title: artwork.title.slice(0, 300),
+      artist: artwork.artist.slice(0, 200),
+      category: artwork.category.slice(0, 100),
+      style: (artwork.style || 'Fine Art').slice(0, 120),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function removeUserFavorite(uid, artworkId) {
+  if (!uid || !artworkId) return;
+  const path = `users/${uid}/favorites/${artworkId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'favorites', artworkId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchUserHistory(uid) {
+  if (!uid) return [];
+  const path = `users/${uid}/history`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'history'),
+      where('userId', '==', uid),
+      orderBy('viewedAt', 'desc'),
+      limit(40),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function recordUserHistory(uid, artwork) {
+  if (!uid || !artwork?.id) return;
+  const path = `users/${uid}/history/${artwork.id}`;
+  const ref = doc(db, 'users', uid, 'history', artwork.id);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        title: artwork.title.slice(0, 300),
+        category: artwork.category.slice(0, 100),
+        style: (artwork.style || 'Fine Art').slice(0, 120),
+        viewCount: increment(1),
+        viewedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        userId: uid,
+        artworkId: artwork.id,
+        title: artwork.title.slice(0, 300),
+        category: artwork.category.slice(0, 100),
+        style: (artwork.style || 'Fine Art').slice(0, 120),
+        viewCount: 1,
+        viewedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchUserCollections(uid) {
+  if (!uid) return [];
+  const path = `users/${uid}/collections`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'collections'),
+      where('userId', '==', uid),
+      orderBy('updatedAt', 'desc'),
+      limit(25),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createUserCollection(uid, { name, notes = '', artworkIds = [] }) {
+  if (!uid) return null;
+  const colId = `col-${Date.now().toString(36)}`;
+  const path = `users/${uid}/collections/${colId}`;
+  try {
+    await setDoc(doc(db, 'users', uid, 'collections', colId), {
+      userId: uid,
+      name: String(name).trim().slice(0, 120),
+      notes: String(notes).trim().slice(0, 500),
+      artworkIds: artworkIds.slice(0, 50),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return colId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateUserCollectionArtworks(uid, collectionId, artworkIds) {
+  if (!uid || !collectionId) return;
+  const path = `users/${uid}/collections/${collectionId}`;
+  try {
+    await updateDoc(doc(db, 'users', uid, 'collections', collectionId), {
+      artworkIds: artworkIds.slice(0, 50),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserCollection(uid, collectionId) {
+  if (!uid || !collectionId) return;
+  const path = `users/${uid}/collections/${collectionId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'collections', collectionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchUserAnalyses(uid) {
+  if (!uid) return [];
+  const path = `users/${uid}/analyses`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'analyses'),
+      where('userId', '==', uid),
+      orderBy('createdAt', 'desc'),
+      limit(20),
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveUserAnalysis(uid, record) {
+  if (!uid) return null;
+  const analysisId = `ana-${Date.now().toString(36)}`;
+  const path = `users/${uid}/analyses/${analysisId}`;
+  try {
+    await setDoc(doc(db, 'users', uid, 'analyses', analysisId), {
+      userId: uid,
+      fileName: String(record.fileName || 'uploaded-painting').slice(0, 200),
+      likelyStyle: String(record.likelyStyle || 'Unknown').slice(0, 160),
+      likelyCategory: String(record.likelyCategory || 'Fine Art').slice(0, 120),
+      explanation: String(record.explanation || '').slice(0, 2000),
+      similarArtworkIds: (record.similarArtworkIds || []).slice(0, 10),
+      createdAt: serverTimestamp(),
+    });
+    return analysisId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}

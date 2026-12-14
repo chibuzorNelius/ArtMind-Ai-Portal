@@ -1,0 +1,6 @@
+{
+  "name": "ArtMind AI Portal",
+  "description": "An intelligent digital art museum and painting discovery platform featuring 100 curated public-domain masterworks, Gemini-powered image recognition, semantic discovery, and an art-historical assistant.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

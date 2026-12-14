@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated collector profile containing preferences and account metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "preferredCategories": { "type": "array", "description": "Up to 6 favorite art categories" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "FavoriteArtwork": {
+      "title": "FavoriteArtwork",
+      "description": "A painting bookmarked by an authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artworkId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "artist": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "style": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "artworkId", "title", "artist", "category", "createdAt"]
+    },
+    "ViewedArtwork": {
+      "title": "ViewedArtwork",
+      "description": "Recently viewed painting record for personalized recommendations and history.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artworkId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "style": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "viewCount": { "type": "integer" },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "artworkId", "title", "category", "viewCount", "viewedAt"]
+    },
+    "CuratedCollection": {
+      "title": "CuratedCollection",
+      "description": "User-created thematic folder of saved paintings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "artworkIds": { "type": "array", "description": "Up to 50 artwork IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "artworkIds", "createdAt", "updatedAt"]
+    },
+    "ImageAnalysisRecord": {
+      "title": "ImageAnalysisRecord",
+      "description": "Saved summary of an AI image recognition analysis run by the user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "likelyStyle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "likelyCategory": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "similarArtworkIds": { "type": "array", "description": "Up to 10 matching artwork IDs" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fileName", "likelyStyle", "likelyCategory", "explanation", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile document."
+    },
+    "/users/{userId}/favorites/{artworkId}": {
+      "schema": { "$ref": "#/entities/FavoriteArtwork" },
+      "description": "User's favorite paintings keyed by artworkId to prevent duplicates."
+    },
+    "/users/{userId}/history/{artworkId}": {
+      "schema": { "$ref": "#/entities/ViewedArtwork" },
+      "description": "User's recently viewed paintings keyed by artworkId."
+    },
+    "/users/{userId}/collections/{collectionId}": {
+      "schema": { "$ref": "#/entities/CuratedCollection" },
+      "description": "User's custom curated painting collections."
+    },
+    "/users/{userId}/analyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/ImageAnalysisRecord" },
+      "description": "User's saved AI image recognition results."
+    }
+  }
+}

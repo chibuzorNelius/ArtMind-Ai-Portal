@@ -1,0 +1,132 @@
+{
+  "source": "ArtMind Express Interaction Store (real recorded events only)",
+  "startedAt": "2026-12-13T20:40:12.356Z",
+  "lastUpdatedAt": "2026-12-13T20:46:50.625Z",
+  "totals": {
+    "views": 3,
+    "favorites": 3,
+    "unfavorites": 0,
+    "searches": 1,
+    "analyses": 5,
+    "assistantMessages": 2,
+    "exports": 0
+  },
+  "viewsByArtwork": {
+    "art-001": 3
+  },
+  "favoritesByArtwork": {
+    "art-001": 3
+  },
+  "viewsByCategory": {
+    "Abstract art": 3
+  },
+  "viewsByStyle": {
+    "De Stijl / Geometric Abstraction": 3
+  },
+  "recentSearches": [
+    {
+      "query": "Paintings with blue and gold",
+      "timestamp": "2026-12-13T20:40:43.554Z"
+    }
+  ],
+  "recentEvents": [
+    {
+      "type": "assistant",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Recommend peaceful mountain landscapes in the collection.",
+      "timestamp": "2026-12-13T20:46:50.625Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Recommend peaceful mountain landscapes in the collection.",
+      "timestamp": "2026-12-13T20:46:20.402Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "034-spring-flowers.jpg (Realism / Early Impressionism)",
+      "timestamp": "2026-12-13T20:45:45.707Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "034-spring-flowers.jpg (Early Impressionism / Realism)",
+      "timestamp": "2026-12-13T20:45:14.273Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:44:16.937Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:44:16.718Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "034-spring-flowers.jpg (Early Impressionism / French Realism (1860s transition, with caveat that dark tonal grounding reflects pre-Impressio",
+      "timestamp": "2026-12-13T20:43:25.782Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "034-spring-flowers.jpg (Early Impressionism / 19th-Century French Realism)",
+      "timestamp": "2026-12-13T20:42:57.298Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:42:07.293Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:42:07.034Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "034-spring-flowers.jpg (Early Impressionism / 19th-Century French Realism)",
+      "timestamp": "2026-12-13T20:41:24.680Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:40:49.294Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-13T20:40:45.669Z"
+    },
+    {
+      "type": "search",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Paintings with blue and gold",
+      "timestamp": "2026-12-13T20:40:43.554Z"
+    }
+  ]
+}

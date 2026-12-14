@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'email', 'preferredCategories', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('email' in data) || (data.email is string && data.email.size() <= 254))
+        && (!('preferredCategories' in data) || (
+          data.preferredCategories is list
+          && data.preferredCategories.size() <= 6
+          && (data.preferredCategories.size() == 0 || (data.preferredCategories[0] is string && data.preferredCategories[0].size() <= 100))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, userId, artworkId) {
+      return data.keys().hasAll(['userId', 'artworkId', 'title', 'artist', 'category', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'artworkId', 'title', 'artist', 'category', 'style', 'createdAt'])
+        && data.userId == userId
+        && data.artworkId == artworkId
+        && isValidId(data.userId)
+        && isValidId(data.artworkId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 200
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 100
+        && (!('style' in data) || (data.style is string && data.style.size() <= 120))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidHistoryItem(data, userId, artworkId) {
+      return data.keys().hasAll(['userId', 'artworkId', 'title', 'category', 'viewCount', 'viewedAt'])
+        && data.keys().hasOnly(['userId', 'artworkId', 'title', 'category', 'style', 'viewCount', 'viewedAt'])
+        && data.userId == userId
+        && data.artworkId == artworkId
+        && isValidId(data.userId)
+        && isValidId(data.artworkId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 100
+        && (!('style' in data) || (data.style is string && data.style.size() <= 120))
+        && data.viewCount is int && data.viewCount >= 1 && data.viewCount <= 100000
+        && data.viewedAt is timestamp;
+    }
+
+    function isValidCollection(data, userId) {
+      return data.keys().hasAll(['userId', 'name', 'artworkIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'name', 'notes', 'artworkIds', 'createdAt', 'updatedAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 500))
+        && data.artworkIds is list && data.artworkIds.size() <= 50
+        && (data.artworkIds.size() == 0 || (data.artworkIds[0] is string && data.artworkIds[0].size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAnalysis(data, userId) {
+      return data.keys().hasAll(['userId', 'fileName', 'likelyStyle', 'likelyCategory', 'explanation', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'fileName', 'likelyStyle', 'likelyCategory', 'explanation', 'similarArtworkIds', 'createdAt'])
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200
+        && data.likelyStyle is string && data.likelyStyle.size() >= 1 && data.likelyStyle.size() <= 160
+        && data.likelyCategory is string && data.likelyCategory.size() >= 1 && data.likelyCategory.size() <= 120
+        && data.explanation is string && data.explanation.size() >= 1 && data.explanation.size() <= 2000
+        && (!('similarArtworkIds' in data) || (
+          data.similarArtworkIds is list
+          && data.similarArtworkIds.size() <= 10
+          && (data.similarArtworkIds.size() == 0 || (data.similarArtworkIds[0] is string && data.similarArtworkIds[0].size() <= 64))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'preferredCategories', 'updatedAt']);
+      allow delete: if false;
+
+      match /favorites/{artworkId} {
+        allow get: if isValidId(userId) && isValidId(artworkId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(artworkId)
+          && isVerifiedOwner(userId)
+          && isValidFavorite(incoming(), userId, artworkId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(artworkId) && isVerifiedOwner(userId);
+      }
+
+      match /history/{artworkId} {
+        allow get: if isValidId(userId) && isValidId(artworkId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(artworkId)
+          && isVerifiedOwner(userId)
+          && isValidHistoryItem(incoming(), userId, artworkId)
+          && incoming().viewedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(artworkId)
+          && isVerifiedOwner(userId)
+          && isValidHistoryItem(incoming(), userId, artworkId)
+          && incoming().userId == existing().userId
+          && incoming().artworkId == existing().artworkId
+          && incoming().viewedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['viewCount', 'viewedAt', 'title', 'category', 'style']);
+        allow delete: if isValidId(userId) && isValidId(artworkId) && isVerifiedOwner(userId);
+      }
+
+      match /collections/{collectionId} {
+        allow get: if isValidId(userId) && isValidId(collectionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(collectionId)
+          && isVerifiedOwner(userId)
+          && isValidCollection(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && isValidId(collectionId)
+          && isVerifiedOwner(userId)
+          && isValidCollection(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'notes', 'artworkIds', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(collectionId) && isVerifiedOwner(userId);
+      }
+
+      match /analyses/{analysisId} {
+        allow get: if isValidId(userId) && isValidId(analysisId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(analysisId)
+          && isVerifiedOwner(userId)
+          && isValidAnalysis(incoming(), userId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(analysisId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}
