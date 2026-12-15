@@ -194,13 +194,17 @@ export default function App() {
   const handleFilterChange = useCallback((key, value) => {
     setFilters((prev) => ({ ...prev, [key]: value }));
     if (key === 'query' && !value) {
+      searchReqIdRef.current += 1;
       setSearchMeta(null);
+      setSearchLoading(false);
     }
   }, []);
 
   const handleResetFilters = useCallback(() => {
+    searchReqIdRef.current += 1;
     setFilters(DEFAULT_FILTERS);
     setSearchMeta(null);
+    setSearchLoading(false);
   }, []);
 
   const handleSearchSubmit = useCallback(

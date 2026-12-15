@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -44,6 +44,13 @@ export function GalleryView({
   const [heroIndex, setHeroIndex] = useState(0);
   const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH_SIZE);
   const [poppedFavId, setPoppedFavId] = useState('');
+  const popTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (popTimerRef.current) clearTimeout(popTimerRef.current);
+    };
+  }, []);
 
   const heroWorks = useMemo(() => {
     const picks = ['art-001', 'art-027', 'art-049', 'art-068', 'art-091']
@@ -92,7 +99,8 @@ export function GalleryView({
   const handleFavoriteClick = (artwork) => {
     setPoppedFavId(artwork.id);
     onToggleFavorite(artwork);
-    setTimeout(() => {
+    if (popTimerRef.current) clearTimeout(popTimerRef.current);
+    popTimerRef.current = setTimeout(() => {
       setPoppedFavId((cur) => (cur === artwork.id ? '' : cur));
     }, 320);
   };
@@ -103,15 +111,15 @@ export function GalleryView({
       {activeHero && (
         <section
           aria-label="Featured Exhibition"
-          className="rounded-3xl bg-gradient-to-br from-[#F6F1E7] via-[#FBF9F5] to-[#EFE6D5] border border-[#E5DFD3] p-5 sm:p-8 lg:p-10 mb-10 shadow-[0_14px_40px_-24px_rgba(28,25,23,0.18)]"
+          className="rounded-3xl bg-gradient-to-br from-[#F6F1E7] via-[#FBF9F5] to-[#EFE6D5] border border-[#E5DFD3] p-4 sm:p-8 lg:p-10 mb-8 sm:mb-10 shadow-[0_14px_40px_-24px_rgba(28,25,23,0.18)]"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
-            <div className="lg:col-span-6 flex flex-col justify-between py-1">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-10 items-stretch">
+            <div className="lg:col-span-6 min-w-0 flex flex-col justify-between py-1">
               <div>
-                <p className="font-mono-tabular text-xs uppercase tracking-[0.2em] text-[#9A3412] mb-3">
+                <p className="font-mono-tabular text-[11px] sm:text-xs uppercase tracking-[0.18em] sm:tracking-[0.2em] text-[#9A3412] mb-2.5 sm:mb-3 break-words">
                   Exhibition Catalogue · {artworks.length} Public-Domain Masterworks
                 </p>
-                <h1 className="font-display text-[32px] sm:text-5xl lg:text-[54px] font-medium leading-[1.06] text-[#1C1917] text-balance mb-4">
+                <h1 className="font-display text-[30px] sm:text-5xl lg:text-[54px] font-medium leading-[1.08] text-[#1C1917] text-balance mb-3.5 sm:mb-4 break-words">
                   Curatorial discovery across six centuries of painting
                 </h1>
                 <p className="text-[15px] sm:text-base text-[#44403C] leading-relaxed max-w-xl mb-7">
@@ -164,7 +172,7 @@ export function GalleryView({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                       {heroWorks.map((hw, idx) => {
                         const active = idx === heroIndex % heroWorks.length;
                         return (
@@ -174,7 +182,7 @@ export function GalleryView({
                             onClick={() => setHeroIndex(idx)}
                             aria-label={`Show spotlight artwork ${idx + 1}: ${hw.title}`}
                             aria-pressed={active}
-                            className={`w-8 h-8 rounded-lg font-mono-tabular text-xs border transition-all cursor-pointer ${
+                            className={`w-9 h-9 rounded-lg font-mono-tabular text-xs border transition-all cursor-pointer ${
                               active
                                 ? 'bg-[#1C1917] text-[#FBF9F5] border-[#1C1917] shadow-xs'
                                 : 'bg-white/75 text-[#57534E] border-[#D6CEBE] hover:border-[#1C1917] hover:text-[#1C1917]'
@@ -190,27 +198,27 @@ export function GalleryView({
               </div>
             </div>
 
-            <div className="lg:col-span-6">
+            <div className="lg:col-span-6 min-w-0">
               <button
                 type="button"
                 key={activeHero.id}
                 onClick={() => onOpenArtwork(activeHero)}
                 aria-label={`Open details for ${activeHero.title} by ${activeHero.artist}`}
-                className="group flex flex-col justify-between w-full h-full min-h-[300px] lg:min-h-[420px] rounded-2xl bg-gradient-to-br from-[#1C1917] via-[#24201C] to-[#141210] p-5 sm:p-7 text-left cursor-pointer shadow-[0_22px_48px_-18px_rgba(28,25,23,0.45)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] animate-fade-up"
+                className="group flex flex-col justify-between w-full h-full min-h-[220px] sm:min-h-[300px] lg:min-h-[420px] rounded-2xl bg-gradient-to-br from-[#1C1917] via-[#24201C] to-[#141210] p-4 sm:p-7 text-left cursor-pointer shadow-[0_22px_48px_-18px_rgba(28,25,23,0.45)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] animate-fade-up"
               >
-                <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden rounded-xl bg-black/25 p-3">
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden rounded-xl bg-black/25 p-2.5 sm:p-3">
                   <img
                     src={activeHero.imagePath}
                     alt={`${activeHero.title} by ${activeHero.artist}`}
                     referrerPolicy="no-referrer"
-                    className="max-h-[340px] w-auto object-contain transition-transform duration-500 ease-gallery group-hover:scale-[1.03]"
+                    className="max-h-[210px] sm:max-h-[310px] lg:max-h-[340px] w-auto object-contain transition-transform duration-500 ease-gallery group-hover:scale-[1.03]"
                   />
                 </div>
-                <div className="pt-4 flex items-center justify-between text-xs text-[#E7E5E4] gap-4 shrink-0">
-                  <span className="truncate">
+                <div className="pt-3.5 sm:pt-4 flex items-center justify-between text-xs text-[#E7E5E4] gap-3 shrink-0 min-w-0">
+                  <span className="truncate min-w-0">
                     Fig. {(heroIndex % heroWorks.length) + 1} — {activeHero.title} ({activeHero.date})
                   </span>
-                  <span className="font-mono-tabular shrink-0 text-[#A8A29E]">
+                  <span className="font-mono-tabular shrink-0 text-[#A8A29E] max-w-[42%] truncate">
                     {activeHero.sourceName}
                   </span>
                 </div>
@@ -322,7 +330,7 @@ export function GalleryView({
             role="tab"
             aria-selected={filters.category === 'All'}
             onClick={() => onFilterChange('category', 'All')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium transition-all max-w-full whitespace-nowrap shrink-0 cursor-pointer ${
               filters.category === 'All'
                 ? 'bg-[#1C1917] text-[#FBF9F5] shadow-xs'
                 : 'bg-[#F3EFE7] text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE6DF]'
@@ -340,7 +348,7 @@ export function GalleryView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onFilterChange('category', cat)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3 sm:px-3.5 py-2 rounded-xl text-xs font-medium transition-all max-w-full whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#1E3A8A] text-[#FBF9F5] shadow-xs'
                     : 'bg-[#F3EFE7] text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE6DF]'
@@ -541,7 +549,7 @@ export function GalleryView({
           <section
             aria-label="Painting Catalogue"
             data-testid="gallery-grid"
-            className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-6 space-y-6"
+            className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-6"
           >
             {visibleArtworks.map((artwork, idx) => {
               const isFav = favoriteIds.has(artwork.id);
@@ -555,7 +563,7 @@ export function GalleryView({
                 <article
                   key={artwork.id}
                   style={idx < 12 ? { animationDelay: `${Math.min(idx, 10) * 28}ms` } : undefined}
-                  className={`break-inside-avoid group relative rounded-2xl bg-white border border-[#E5DFD3] p-3.5 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(28,25,23,0.18)] hover:border-[#C7BFA9] art-card-defer ${
+                  className={`inline-block w-full mb-6 break-inside-avoid group relative rounded-2xl bg-white border border-[#E5DFD3] p-3.5 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(28,25,23,0.18)] hover:border-[#C7BFA9] art-card-defer ${
                     idx < 12 ? 'animate-fade-up' : ''
                   }`}
                 >
@@ -603,7 +611,7 @@ export function GalleryView({
                           : `Save ${artwork.title} to favorites`
                       }
                       aria-pressed={isFav}
-                      className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-xl flex items-center justify-center border transition-all duration-150 cursor-pointer shadow-xs ${
+                      className={`absolute top-2.5 right-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border transition-all duration-150 cursor-pointer shadow-xs ${
                         poppedFavId === artwork.id ? 'animate-heart-pop' : ''
                       } ${
                         isFav
@@ -621,12 +629,12 @@ export function GalleryView({
                       onClick={() => onOpenArtwork(artwork)}
                       className="text-left block w-full cursor-pointer"
                     >
-                      <h2 className="font-display text-xl font-semibold text-[#1C1917] leading-snug group-hover:text-[#1E3A8A] transition-colors">
+                      <h2 className="font-display text-xl font-semibold text-[#1C1917] leading-snug group-hover:text-[#1E3A8A] transition-colors break-words">
                         {artwork.title}
                       </h2>
                     </button>
 
-                    <p className="text-sm font-medium text-[#44403C]">{artwork.artist}</p>
+                    <p className="text-sm font-medium text-[#44403C] break-words">{artwork.artist}</p>
 
                     <p className="text-xs text-[#78716C] flex flex-wrap items-center gap-x-1.5 pt-0.5">
                       <span>{artwork.category}</span>

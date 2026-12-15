@@ -126,7 +126,7 @@ export async function exportArtworkAsPdf(artwork, aiInsight = null) {
     doc.text(aiLines, margin, y);
   }
 
-  doc.save(`${artwork.slug}-artmind.pdf`);
+  doc.save(`${artwork.slug || artwork.id || 'artwork'}-artmind.pdf`);
 }
 
 export async function exportArtworkAsDocx(artwork, aiInsight = null) {
@@ -235,5 +235,5 @@ export async function exportArtworkAsDocx(artwork, aiInsight = null) {
 
   const wordDoc = new Document({ sections: [{ children }] });
   const blob = await Packer.toBlob(wordDoc);
-  triggerDownload(blob, `${artwork.slug}-artmind.docx`);
+  triggerDownload(blob, `${artwork.slug || artwork.id || 'artwork'}-artmind.docx`);
 }

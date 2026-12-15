@@ -212,7 +212,7 @@ export function formatAiError(err) {
       status: 503,
       code: 'GEMINI_KEY_ERROR',
       message:
-        'Gemini API key is missing, invalid, or lacks permission. Please verify GEMINI_API_KEY in .env.',
+        'Gemini API key is missing, invalid, or lacks permission. Please verify the server GEMINI_API_KEY configuration.',
     };
   }
 

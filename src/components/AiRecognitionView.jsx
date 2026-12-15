@@ -62,11 +62,13 @@ async function encodeImageForAnalysis(file) {
 
 export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
   const fileInputRef = useRef(null);
+  const analysisAbortRef = useRef(null);
   const [dragActive, setDragActive] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [validationError, setValidationError] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
+  const [sampleLoading, setSampleLoading] = useState(false);
   const [apiError, setApiError] = useState('');
   const [result, setResult] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
@@ -76,6 +78,12 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    return () => {
+      analysisAbortRef.current?.abort();
+    };
+  }, []);
 
   const loadFile = (file) => {
     setValidationError('');
@@ -106,33 +114,44 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
   };
 
   const handleTestSample = async () => {
+    if (sampleLoading || analyzing) return;
     const sample = artworks.find((a) => a.id === 'art-034') || artworks[0];
     if (!sample) return;
+    setSampleLoading(true);
     setValidationError('');
     setApiError('');
     setSavedNotice('');
     setResult(null);
     try {
       const res = await fetch(sample.imagePath);
+      if (!res.ok) throw new Error('Unable to fetch sample image.');
       const blob = await res.blob();
       const file = new File([blob], `${sample.slug}.jpg`, { type: 'image/jpeg' });
       loadFile(file);
     } catch {
       setValidationError('Could not load sample painting.');
+    } finally {
+      setSampleLoading(false);
     }
   };
 
   const runAnalysis = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || analyzing) return;
+    analysisAbortRef.current?.abort();
+    const controller = new AbortController();
+    analysisAbortRef.current = controller;
+
     setAnalyzing(true);
     setApiError('');
     setSavedNotice('');
 
     try {
       const { base64, mimeType } = await encodeImageForAnalysis(selectedFile);
+      if (controller.signal.aborted) return;
 
       const data = await safeFetchJson('/api/ai/analyze-image', {
         method: 'POST',
+        signal: controller.signal,
         timeoutMs: 65000,
         body: {
           imageBase64: base64,
@@ -142,8 +161,12 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
       });
       setResult(data);
     } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
       setApiError(err.message || 'Unable to analyze painting image.');
     } finally {
+      if (analysisAbortRef.current === controller) {
+        analysisAbortRef.current = null;
+      }
       setAnalyzing(false);
     }
   };
@@ -229,24 +252,25 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                   <button
                     type="button"
                     onClick={handleTestSample}
-                    className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#EBE6DF] transition-colors cursor-pointer"
+                    disabled={sampleLoading}
+                    className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#EBE6DF] disabled:opacity-60 transition-colors cursor-pointer"
                   >
-                    Load Sample Painting
+                    {sampleLoading ? 'Loading Sample…' : 'Load Sample Painting'}
                   </button>
                 </div>
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="rounded-xl bg-[#141210] p-4 flex items-center justify-center">
+                <div className="rounded-xl bg-[#141210] p-3 sm:p-4 flex items-center justify-center">
                   <img
                     src={previewUrl}
                     alt="Uploaded painting preview"
-                    className="max-h-72 w-auto object-contain rounded"
+                    className="max-h-64 sm:max-h-72 w-auto object-contain rounded"
                   />
                 </div>
-                <div className="flex items-center justify-between text-xs text-[#57534E]">
-                  <span className="truncate max-w-[220px]">{selectedFile?.name}</span>
-                  <span className="font-mono-tabular">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#57534E] min-w-0">
+                  <span className="truncate min-w-0 flex-1 text-left">{selectedFile?.name}</span>
+                  <span className="font-mono-tabular shrink-0">
                     {((selectedFile?.size || 0) / 1024).toFixed(0)} KB
                   </span>
                 </div>
@@ -334,10 +358,10 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                     <p className="font-mono-tabular text-xs uppercase tracking-widest text-[#78716C]">
                       Visual Classification Estimate · {result.model}
                     </p>
-                    <h2 className="font-display text-3xl font-medium text-[#1C1917] mt-1">
+                    <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#1C1917] mt-1 break-words">
                       {result.analysis.likelyStyle}
                     </h2>
-                    <p className="text-sm text-[#57534E] mt-1">
+                    <p className="text-sm text-[#57534E] mt-1 break-words">
                       Likely Category: <span className="font-medium text-[#1C1917]">{result.analysis.likelyCategory}</span>
                       {' · '}
                       Subject: {result.analysis.subjectMatter}
@@ -358,7 +382,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
 
                 {/* Confidence Disclosure */}
                 <div className="rounded-xl bg-[#FBF9F5] border border-[#E5DFD3] p-4 space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                     <span className="font-medium text-[#1C1917]">
                       Estimated Likelihood: {result.analysis.styleConfidence?.label}
                     </span>
@@ -402,14 +426,14 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                       {(result.analysis.dominantColors || []).map((c, idx) => {
                         const hex = String(c.hex || '#78716C').startsWith('#') ? c.hex : `#${c.hex}`;
                         return (
-                          <div key={idx} className="flex items-center gap-3 text-xs">
+                          <div key={idx} className="flex items-center gap-3 text-xs min-w-0">
                             <span
                               className="w-6 h-6 rounded-md border border-[#D6CEBE] shrink-0"
                               style={{ backgroundColor: hex }}
                               aria-hidden="true"
                             />
-                            <span className="text-[#1C1917] font-medium">{c.name}</span>
-                            <span className="font-mono-tabular text-[#78716C] ml-auto">{hex}</span>
+                            <span className="text-[#1C1917] font-medium truncate min-w-0">{c.name}</span>
+                            <span className="font-mono-tabular text-[#78716C] ml-auto shrink-0">{hex}</span>
                           </div>
                         );
                       })}

@@ -39,6 +39,14 @@ export function ArtworkDetailModal({
   const [selectedCollectionId, setSelectedCollectionId] = useState('');
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+
+  useEffect(() => {
     setZoomed(false);
     setInsight(null);
     setInsightError('');
@@ -170,18 +178,19 @@ export function ArtworkDetailModal({
       <div className="min-h-screen sm:min-h-0 max-w-[1220px] mx-auto bg-[#FBF9F5] sm:rounded-3xl border border-[#D6CEBE] shadow-2xl overflow-hidden animate-modal-in">
         {/* Dark Gallery Viewing Stage */}
         <div className="bg-gradient-to-br from-[#1C1917] via-[#1B1815] to-[#12100E] text-[#FBF9F5] relative">
-          <div className="flex items-center justify-between px-4 sm:px-8 py-4 border-b border-white/10">
-            <p className="font-mono-tabular text-xs uppercase tracking-widest text-[#A8A29E] truncate pr-4">
+          <div className="flex items-center justify-between gap-2 px-3.5 sm:px-8 py-3.5 sm:py-4 border-b border-white/10">
+            <p className="font-mono-tabular text-[11px] sm:text-xs uppercase tracking-wider sm:tracking-widest text-[#A8A29E] truncate min-w-0 flex-1">
               Accession {artwork.accessionNumber} · {artwork.sourceName}
             </p>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setZoomed((z) => !z)}
-                className="px-3 py-1.5 rounded-lg text-xs border border-white/20 text-[#E7E5E4] hover:bg-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs border border-white/20 text-[#E7E5E4] hover:bg-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
-                <span>{zoomed ? 'Fit Canvas' : 'Inspect Zoom'}</span>
+                <span className="hidden sm:inline">{zoomed ? 'Fit Canvas' : 'Inspect Zoom'}</span>
+                <span className="sm:hidden">{zoomed ? 'Fit' : 'Zoom'}</span>
               </button>
               <button
                 type="button"
@@ -194,40 +203,40 @@ export function ArtworkDetailModal({
             </div>
           </div>
 
-          <div className="p-4 sm:p-10 flex items-center justify-center overflow-auto max-h-[68vh]">
+          <div className="p-3.5 sm:p-10 flex items-center justify-center overflow-auto max-h-[62vh] sm:max-h-[68vh]">
             <img
               src={artwork.imagePath}
               alt={`${artwork.title} by ${artwork.artist}`}
               referrerPolicy="no-referrer"
               onClick={() => setZoomed((z) => !z)}
               className={`rounded-lg transition-all duration-300 ease-gallery ${
-                zoomed ? 'max-h-none w-[150%] max-w-none cursor-zoom-out self-start' : 'max-h-[56vh] w-auto object-contain cursor-zoom-in'
+                zoomed ? 'max-h-none w-[150%] max-w-none cursor-zoom-out self-start' : 'max-h-[50vh] sm:max-h-[56vh] w-auto object-contain cursor-zoom-in'
               }`}
             />
           </div>
         </div>
 
         {/* Archival Accession Metadata & Curatorial Reading */}
-        <div className="p-5 sm:p-10 space-y-10">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6 border-b border-[#E5DFD3] pb-8">
-            <div className="space-y-2 max-w-2xl">
-              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-medium">
+        <div className="p-4 sm:p-10 space-y-8 sm:space-y-10">
+          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5 sm:gap-6 border-b border-[#E5DFD3] pb-6 sm:pb-8">
+            <div className="space-y-2 max-w-2xl min-w-0">
+              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-medium break-words">
                 {(artwork.categories || [artwork.category]).join(' · ')}
               </p>
               <h1
                 id="artwork-detail-title"
-                className="font-display text-3xl sm:text-5xl font-medium text-[#1C1917] leading-tight text-balance"
+                className="font-display text-3xl sm:text-5xl font-medium text-[#1C1917] leading-tight text-balance break-words"
               >
                 {artwork.title}
               </h1>
-              <p className="text-base sm:text-lg text-[#44403C]">
+              <p className="text-base sm:text-lg text-[#44403C] break-words">
                 {artwork.artistBio || artwork.artist} ·{' '}
                 <span className="font-mono-tabular">{artwork.date}</span>
               </p>
             </div>
 
             {/* Action Toolbar */}
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 lg:shrink-0">
               <button
                 type="button"
                 onClick={() => onToggleFavorite(artwork)}
@@ -285,7 +294,7 @@ export function ArtworkDetailModal({
               </div>
 
               {/* AI Curatorial Interpretation (Clearly Separated) */}
-              <div className="rounded-2xl border border-[#D6CEBE] bg-[#F3EFE7]/80 p-6 space-y-4">
+              <div className="rounded-2xl border border-[#D6CEBE] bg-[#F3EFE7]/80 p-4 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display text-2xl font-medium text-[#1C1917]">
@@ -374,8 +383,8 @@ export function ArtworkDetailModal({
                 </div>
 
                 {collections?.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <FolderPlus className="w-4 h-4 text-[#78716C]" aria-hidden="true" />
+                  <div className="flex items-center gap-2 min-w-0 max-w-full">
+                    <FolderPlus className="w-4 h-4 text-[#78716C] shrink-0" aria-hidden="true" />
                     <label htmlFor="add-to-col-select" className="sr-only">
                       Add artwork to custom collection
                     </label>
@@ -383,7 +392,7 @@ export function ArtworkDetailModal({
                       id="add-to-col-select"
                       value={selectedCollectionId}
                       onChange={(e) => handleCollectionAdd(e.target.value)}
-                      className="text-xs rounded-xl border border-[#D6CEBE] bg-white px-3 py-2 text-[#1C1917]"
+                      className="text-xs rounded-xl border border-[#D6CEBE] bg-white px-3 py-2 text-[#1C1917] min-w-0 max-w-full"
                     >
                       <option value="">Add to collection…</option>
                       {collections.map((col) => (

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { streamPostSse } from '../services/apiClient.js';
 
 export function useAssistantChat({ artworks, favorites = [], history = [], activeArtwork = null }) {
@@ -9,6 +9,13 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
   const [compareA, setCompareA] = useState('');
   const [compareB, setCompareB] = useState('');
   const inFlightRef = useRef(false);
+  const abortRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
 
   const sendMessage = useCallback(
     async (promptText, { appendUserMessage = true } = {}) => {
@@ -18,6 +25,9 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
       inFlightRef.current = true;
       setError('');
       setLastFailedPrompt('');
+
+      const controller = new AbortController();
+      abortRef.current = controller;
 
       const nextHistory = appendUserMessage
         ? [...messages, { id: `u-${Date.now()}`, role: 'user', text: trimmed, referencedArtworks: [] }]
@@ -48,12 +58,14 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
       try {
         await streamPostSse('/api/ai/assistant/stream', {
           timeoutMs: 65000,
+          signal: controller.signal,
           body: {
             message: trimmed,
             history: nextHistory.slice(-6).map((m) => ({ role: m.role, text: m.text })),
             contextArtworkIds: Array.from(contextSet).slice(0, 3),
           },
           onEvent: (evt) => {
+            if (controller.signal.aborted) return;
             if (evt.type === 'delta' && evt.text) {
               streamedText += evt.text;
               const snapshotText = streamedText;
@@ -109,6 +121,9 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
         }
         return true;
       } catch (err) {
+        if (err?.name === 'AbortError' || controller.signal.aborted) {
+          return false;
+        }
         if (!streamedText) {
           setMessages((prev) => prev.filter((m) => m.id !== assistantMsgId));
         }
@@ -116,6 +131,9 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
         setLastFailedPrompt(trimmed);
         return false;
       } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
         inFlightRef.current = false;
         setLoading(false);
       }
@@ -129,6 +147,10 @@ export function useAssistantChat({ artworks, favorites = [], history = [], activ
   }, [lastFailedPrompt, sendMessage]);
 
   const resetChat = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    inFlightRef.current = false;
+    setLoading(false);
     setMessages([]);
     setError('');
     setLastFailedPrompt('');

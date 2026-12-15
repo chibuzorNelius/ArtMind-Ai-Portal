@@ -238,7 +238,7 @@ function recordAnalyticsEvent(event) {
     }
   } else if (type === 'search') {
     analyticsState.totals.searches += 1;
-    const cleanQ = String(query || '').trim().slice(0, 120);
+    const cleanQ = (typeof query === 'string' ? query : '').trim().slice(0, 120);
     if (cleanQ) {
       analyticsState.recentSearches = [
         { query: cleanQ, timestamp: now },
@@ -258,7 +258,7 @@ function recordAnalyticsEvent(event) {
       type,
       artworkId: art ? art.id : null,
       artworkTitle: art ? art.title : null,
-      detail: detail ? String(detail).slice(0, 140) : null,
+      detail: typeof detail === 'string' && detail.trim() ? detail.trim().slice(0, 140) : null,
       timestamp: now,
     },
     ...analyticsState.recentEvents,
@@ -303,6 +303,11 @@ app.set('trust proxy', true);
 app.use(applySecurityHeaders);
 app.use(express.json({ limit: '10mb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: IS_PROD ? '7d' : 0 }));
+
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 
 // Rate limiters protecting AI billing and analytics storage
 const aiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, name: 'ai' });
@@ -439,7 +444,7 @@ app.post('/api/ai/analyze-image', aiLimiter, async (req, res) => {
     return res.status(503).json({
       code: 'GEMINI_KEY_ERROR',
       error:
-        'Gemini vision service is not configured on this server. Set GEMINI_API_KEY in .env to run image recognition.',
+        'Gemini vision service is not configured on this server. Set the GEMINI_API_KEY environment variable to run image recognition.',
     });
   }
 
@@ -553,7 +558,7 @@ app.post('/api/ai/artwork-insight', aiLimiter, async (req, res) => {
   if (!getAiClient()) {
     return res.status(503).json({
       code: 'GEMINI_KEY_ERROR',
-      error: 'Gemini service is not configured on this server. Set GEMINI_API_KEY in .env.',
+      error: 'Gemini service is not configured on this server. Set the GEMINI_API_KEY environment variable.',
     });
   }
 
@@ -602,7 +607,7 @@ app.post('/api/ai/assistant/stream', aiLimiter, async (req, res) => {
   if (!getAiClient()) {
     return res.status(503).json({
       code: 'GEMINI_KEY_ERROR',
-      error: 'Gemini assistant is not configured on this server. Set GEMINI_API_KEY in .env to enable chat.',
+      error: 'Gemini assistant is not configured on this server. Set the GEMINI_API_KEY environment variable to enable chat.',
     });
   }
 
@@ -678,7 +683,7 @@ app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
   if (!getAiClient()) {
     return res.status(503).json({
       code: 'GEMINI_KEY_ERROR',
-      error: 'Gemini assistant is not configured on this server. Set GEMINI_API_KEY in .env to enable chat.',
+      error: 'Gemini assistant is not configured on this server. Set the GEMINI_API_KEY environment variable to enable chat.',
     });
   }
 
@@ -716,15 +721,18 @@ app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
 
 app.post('/api/ai/recommendations', aiLimiter, async (req, res) => {
   const favoriteIds = (Array.isArray(req.body?.favoriteIds) ? req.body.favoriteIds : [])
-    .map((id) => String(id).trim())
+    .filter((id) => typeof id === 'string')
+    .map((id) => id.trim())
     .filter((id) => artworksById.has(id))
     .slice(0, 20);
   const viewedIds = (Array.isArray(req.body?.viewedIds) ? req.body.viewedIds : [])
-    .map((id) => String(id).trim())
+    .filter((id) => typeof id === 'string')
+    .map((id) => id.trim())
     .filter((id) => artworksById.has(id))
     .slice(0, 20);
   const searchQueries = (Array.isArray(req.body?.searchQueries) ? req.body.searchQueries : [])
-    .map((q) => String(q).trim().slice(0, 80))
+    .filter((q) => typeof q === 'string')
+    .map((q) => q.trim().slice(0, 80))
     .filter(Boolean)
     .slice(0, 10);
   const limit = Math.max(1, Math.min(8, Number(req.body?.limit) || 6));
@@ -836,6 +844,9 @@ async function startServer() {
   });
 
   if (!IS_PROD) {
+    app.use('/artworks', (_req, res) => {
+      res.status(404).end();
+    });
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -849,6 +860,9 @@ async function startServer() {
       throw new Error('Production build missing (dist/index.html). Run "npm run build" before starting in production.');
     }
     app.use(express.static(distDir, { maxAge: '1d' }));
+    app.use('/artworks', (_req, res) => {
+      res.status(404).end();
+    });
     app.get('*', (_req, res) => {
       res.sendFile(indexFile);
     });

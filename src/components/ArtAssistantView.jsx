@@ -41,13 +41,13 @@ export function ArtAssistantView({
   };
 
   return (
-    <main className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-10 pb-20 space-y-8">
+    <main className="max-w-[1320px] mx-auto px-4 sm:px-8 pt-8 sm:pt-10 pb-20 space-y-8">
       <header className="border-b border-[#E5DFD3] pb-7 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="max-w-3xl">
+        <div className="max-w-3xl min-w-0">
           <p className="font-mono-tabular text-xs uppercase tracking-[0.2em] text-[#78716C] mb-2">
             Grounded Art-Historical Inquiry
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-medium text-[#1C1917] text-balance">
+          <h1 className="font-display text-3xl sm:text-5xl font-medium text-[#1C1917] text-balance break-words">
             AI Art Assistant
           </h1>
           <p className="text-[15px] text-[#57534E] mt-2 leading-relaxed">
@@ -60,21 +60,21 @@ export function ArtAssistantView({
         <button
           type="button"
           onClick={() => onNavigate?.('recognition')}
-          className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-[#F3EFE7] text-[#1C1917] hover:border-[#1E3A8A] hover:text-[#1E3A8A] transition-colors inline-flex items-center gap-2 self-start lg:self-auto cursor-pointer whitespace-nowrap shrink-0"
+          className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-[#F3EFE7] text-[#1C1917] hover:border-[#1E3A8A] hover:text-[#1E3A8A] transition-colors inline-flex items-center gap-2 self-start lg:self-auto cursor-pointer sm:whitespace-nowrap shrink-0"
         >
           <span>Open AI Recognition Studio</span>
-          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         </button>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Context / Comparison Sidebar */}
-        <aside className="lg:col-span-4 min-w-0 rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/75 p-5 sm:p-6 space-y-5">
-          <div className="flex items-start gap-2.5">
+        <aside className="lg:col-span-4 min-w-0 rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/75 p-4 sm:p-6 space-y-5">
+          <div className="flex items-start gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0 mt-0.5">
               <Layers className="w-4 h-4" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2 className="font-display text-2xl font-medium text-[#1C1917] leading-tight">
                 Painting Comparison Context
               </h2>
@@ -84,8 +84,8 @@ export function ArtAssistantView({
             </div>
           </div>
 
-          <div className="space-y-3">
-            <div>
+          <div className="space-y-3 min-w-0">
+            <div className="min-w-0">
               <label htmlFor="compare-a" className="block text-xs font-medium text-[#44403C] mb-1.5">
                 Primary Painting
               </label>
@@ -93,7 +93,7 @@ export function ArtAssistantView({
                 id="compare-a"
                 value={compareA}
                 onChange={(e) => setCompareA(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full min-w-0 max-w-full px-3 py-2.5 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="">None selected</option>
                 {artworks.map((a) => (
@@ -104,7 +104,7 @@ export function ArtAssistantView({
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label htmlFor="compare-b" className="block text-xs font-medium text-[#44403C] mb-1.5">
                 Comparison Painting (Optional)
               </label>
@@ -112,7 +112,7 @@ export function ArtAssistantView({
                 id="compare-b"
                 value={compareB}
                 onChange={(e) => setCompareB(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
+                className="w-full min-w-0 max-w-full px-3 py-2.5 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="">None selected</option>
                 {artworks.map((a) => (
@@ -131,7 +131,7 @@ export function ArtAssistantView({
                       key={w.id}
                       type="button"
                       onClick={() => onOpenArtwork(w)}
-                      className="text-left group cursor-pointer rounded-xl overflow-hidden border border-[#E5DFD3] bg-white p-1.5 hover:border-[#1E3A8A] transition-colors"
+                      className="min-w-0 text-left group cursor-pointer rounded-xl overflow-hidden border border-[#E5DFD3] bg-white p-1.5 hover:border-[#1E3A8A] transition-colors"
                     >
                       <ArtworkImage
                         src={w.imagePath}
@@ -152,7 +152,7 @@ export function ArtAssistantView({
                   disabled={loading}
                   className="w-full px-4 py-2.5 rounded-xl text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] disabled:opacity-50 transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
                 >
-                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {selectedWorks.length === 2 ? 'Compare Selected Paintings' : 'Discuss Selected Painting'}
                   </span>

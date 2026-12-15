@@ -83,12 +83,16 @@ export const FormattedMessage = memo(function FormattedMessage({ text, isUser = 
   if (!raw) return null;
 
   if (isUser) {
-    return <div className="text-sm leading-relaxed whitespace-pre-wrap break-words">{raw}</div>;
+    return (
+      <div className="text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+        {raw}
+      </div>
+    );
   }
 
   const segments = parseBlockSegments(raw);
   return (
-    <div className="space-y-2.5 text-sm leading-relaxed text-[#292524] break-words">
+    <div className="space-y-2.5 text-sm leading-relaxed text-[#292524] break-words [overflow-wrap:anywhere]">
       {segments.map((seg, sIdx) => {
         if (seg.type === 'heading') {
           return (

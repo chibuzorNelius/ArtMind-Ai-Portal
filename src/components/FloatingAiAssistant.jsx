@@ -18,6 +18,7 @@ export function FloatingAiAssistant({
   onFocusPageComposer,
 }) {
   const [showTooltip, setShowTooltip] = useState(false);
+  const [mobileViewportStyle, setMobileViewportStyle] = useState(undefined);
 
   // Close drawer with Escape (unless an artwork modal is stacked on top)
   useEffect(() => {
@@ -28,6 +29,42 @@ export function FloatingAiAssistant({
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
   }, [isOpen, modalOpen, onClose]);
+
+  // Adapt mobile drawer height/offset when virtual keyboard resizes visualViewport
+  useEffect(() => {
+    if (!isOpen || activeView === 'assistant' || typeof window === 'undefined') {
+      setMobileViewportStyle(undefined);
+      return;
+    }
+
+    const updateViewportBox = () => {
+      if (window.innerWidth >= 640) {
+        setMobileViewportStyle(undefined);
+        return;
+      }
+      const vv = window.visualViewport;
+      if (!vv) {
+        setMobileViewportStyle(undefined);
+        return;
+      }
+      const pad = 8;
+      setMobileViewportStyle({
+        top: `${Math.max(pad, Math.round(vv.offsetTop + pad))}px`,
+        height: `${Math.max(260, Math.round(vv.height - pad * 2))}px`,
+        bottom: 'auto',
+      });
+    };
+
+    updateViewportBox();
+    window.addEventListener('resize', updateViewportBox);
+    window.visualViewport?.addEventListener('resize', updateViewportBox);
+    window.visualViewport?.addEventListener('scroll', updateViewportBox);
+    return () => {
+      window.removeEventListener('resize', updateViewportBox);
+      window.visualViewport?.removeEventListener('resize', updateViewportBox);
+      window.visualViewport?.removeEventListener('scroll', updateViewportBox);
+    };
+  }, [isOpen, activeView]);
 
   const handleLauncherClick = () => {
     if (activeView === 'assistant') {
@@ -49,6 +86,7 @@ export function FloatingAiAssistant({
           role="dialog"
           aria-modal="false"
           aria-label="ArtMind AI Assistant"
+          style={mobileViewportStyle}
           className="fixed z-[48] inset-2 sm:inset-auto sm:bottom-24 sm:right-6 sm:w-[min(430px,calc(100vw-3rem))] sm:h-[min(640px,calc(100dvh-7.5rem))] bg-[#FBF9F5] rounded-2xl border border-[#D6CEBE] shadow-[0_24px_60px_-15px_rgba(28,25,23,0.28)] overflow-hidden animate-drawer-in flex flex-col"
         >
           <AssistantChatPanel

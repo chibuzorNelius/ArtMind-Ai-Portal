@@ -22,6 +22,10 @@
 }
 
 @layer base {
+  html, body {
+    overflow-x: clip;
+  }
+
   html {
     font-family: var(--font-sans);
     background-color: var(--artmind-paper);

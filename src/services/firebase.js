@@ -131,10 +131,10 @@ export async function addUserFavorite(uid, artwork) {
     await setDoc(doc(db, 'users', uid, 'favorites', artwork.id), {
       userId: uid,
       artworkId: artwork.id,
-      title: artwork.title.slice(0, 300),
-      artist: artwork.artist.slice(0, 200),
-      category: artwork.category.slice(0, 100),
-      style: (artwork.style || 'Fine Art').slice(0, 120),
+      title: (String(artwork.title || '').trim() || 'Untitled').slice(0, 300),
+      artist: (String(artwork.artist || '').trim() || 'Unknown Artist').slice(0, 200),
+      category: (String(artwork.category || '').trim() || 'Fine Art').slice(0, 100),
+      style: (String(artwork.style || '').trim() || 'Fine Art').slice(0, 120),
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -175,11 +175,14 @@ export async function recordUserHistory(uid, artwork) {
   const ref = doc(db, 'users', uid, 'history', artwork.id);
   try {
     const snap = await getDoc(ref);
+    const safeTitle = (String(artwork.title || '').trim() || 'Untitled').slice(0, 300);
+    const safeCategory = (String(artwork.category || '').trim() || 'Fine Art').slice(0, 100);
+    const safeStyle = (String(artwork.style || '').trim() || 'Fine Art').slice(0, 120);
     if (snap.exists()) {
       await updateDoc(ref, {
-        title: artwork.title.slice(0, 300),
-        category: artwork.category.slice(0, 100),
-        style: (artwork.style || 'Fine Art').slice(0, 120),
+        title: safeTitle,
+        category: safeCategory,
+        style: safeStyle,
         viewCount: increment(1),
         viewedAt: serverTimestamp(),
       });
@@ -187,9 +190,9 @@ export async function recordUserHistory(uid, artwork) {
       await setDoc(ref, {
         userId: uid,
         artworkId: artwork.id,
-        title: artwork.title.slice(0, 300),
-        category: artwork.category.slice(0, 100),
-        style: (artwork.style || 'Fine Art').slice(0, 120),
+        title: safeTitle,
+        category: safeCategory,
+        style: safeStyle,
         viewCount: 1,
         viewedAt: serverTimestamp(),
       });

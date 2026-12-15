@@ -86,19 +86,19 @@ ArtMind runs as a unified Node.js/Express application serving both the backend A
 ├── firebase-blueprint.json         # Formal JSON Schema & collection blueprint for Firestore
 ├── firestore.indexes.json          # Composite Firestore indexes for favorites/history/collections/analyses
 ├── firestore.rules                 # Strict owner-isolated, verified-email Cloud Firestore rules
-├── index.html                      # Root HTML document (Playfair Display, Inter, JetBrains Mono fonts)
+├── index.html                      # Root HTML document (Cormorant Garamond, Plus Jakarta Sans, JetBrains Mono fonts)
 ├── metadata.json                   # Application metadata descriptor
 ├── package.json                    # Scripts (dev, start, build, preview, clean, test, lint) & deps
-├── README.md                       # Concise entry README & quickstart
+├── README.md                       # Plain-English guide & quickstart
 ├── doc.md                          # Complete technical documentation (this file)
 ├── server.js                       # Express HTTP server, /api/* endpoints, caches, Vite/dist serving
-├── vite.config.js                  # Vite configuration with @ tailwindcss/vite & DISABLE_HMR support
+├── vite.config.js                  # Vite configuration with @tailwindcss/vite & DISABLE_HMR support
 ├── data/                           # Server runtime JSON stores (auto-created / tmp fallback)
 │   ├── analytics.json              # Recorded real interaction telemetry
 │   ├── catalogue-embeddings.json   # Cached Gemini catalogue vector embeddings
 │   └── insights-cache.json         # Cached Gemini curatorial insights per artwork ID
 ├── public/
-│   └── artworks/                   # Verified local public-domain painting JPEGs (art-001.jpg ... )
+│   └── artworks/                   # Verified local public-domain painting JPEGs (e.g. 001-composition-with-red-yellow-and-blue.jpg ... )
 ├── scripts/
 │   └── fetch-collection.mjs        # Open-access museum importer (CMA + Met APIs + palette extractor)
 ├── server/
@@ -143,7 +143,7 @@ ArtMind runs as a unified Node.js/Express application serving both the backend A
 ## 5. Features & Functional Flows
 
 ### 5.1 Curated Gallery & Smart Search (`GalleryView.jsx`)
-- **Progressive Catalogue Browsing**: Loads the catalogue once from `GET /api/artworks`, initially renders batches of **24** works with `"Load 24 More"` and `"Show All"` controls (plus `"Show First 24 Only"` collapse when needed), ensuring fast rendering regardless of catalogue size.
+- **Progressive Catalogue Browsing**: Loads the catalogue once from `GET /api/artworks` and initially renders batches of **24** works with `"Load 24 More Paintings"` and `"Show All 100"` controls, ensuring fast rendering regardless of catalogue size.
 - **Multi-Facet Filtering**: Supports live filtering by **Category** (6 discipline tabs), **Style/Movement**, **Artist**, **Support/Medium**, **Color Family**, and **Sort Order** (`Best Match`, `Title A–Z`, `Artist A–Z`, `Earliest Date`, `Latest Date`, `Most Popular`).
 - **Dual-Stage Natural-Language Search**:
   1. Typing updates results immediately via deterministic query parsing (`parseNaturalQuery`) in the browser.
@@ -182,7 +182,7 @@ All works in `src/data/artworks.json` are sourced exclusively from **CC0 1.0 Uni
 - **The Metropolitan Museum of Art Collection API** (`https://collectionapi.metmuseum.org/public/collection/v1`)
 
 ### Current Curated Catalogue Snapshot
-- **Total Verified Works**: **100 paintings** stored locally under `public/artworks/art-001.jpg` … `art-100.jpg` (zero missing image files verified).
+- **Total Verified Works**: **100 paintings** stored locally as slugged JPEG files under `public/artworks/` (for example `001-composition-with-red-yellow-and-blue.jpg` through `112-still-life-with-wild-flowers.jpg`; zero missing image files verified).
 - **Discipline Distribution**:
   - `Abstract art`: 16
   - `Landscape`: 17
@@ -339,7 +339,7 @@ Analytics in ArtMind are **100% real-event driven**—no seeded mock counters or
 
 ### Prerequisites
 - **Node.js `>= 20`** (uses built-in `node:test`, ESM imports, `fetch`, and `node:crypto`)
-- **npm** (or Bun)
+- **npm**
 
 ### Commands
 ```bash
