@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ArtworkImage } from './ArtworkImage.jsx';
 import { exportArtworkAsDocx, exportArtworkAsPdf } from '../services/exportService.js';
+import { safeFetchJson } from '../services/apiClient.js';
 
 export function ArtworkDetailModal({
   artwork,
@@ -53,18 +54,20 @@ export function ArtworkDetailModal({
 
   useEffect(() => {
     if (!artwork?.id) return;
-    let cancelled = false;
-    fetch(`/api/artworks/${encodeURIComponent(artwork.id)}`)
-      .then((r) => (r.ok ? r.json() : null))
+    const controller = new AbortController();
+    safeFetchJson(`/api/artworks/${encodeURIComponent(artwork.id)}`, {
+      signal: controller.signal,
+      timeoutMs: 12000,
+    })
       .then((data) => {
-        if (!cancelled && data?.cachedInsight) {
+        if (data?.cachedInsight) {
           setInsight(data.cachedInsight);
         }
       })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+      .catch(() => {
+        // Non-fatal; cached insight stays empty until user requests generation
+      });
+    return () => controller.abort();
   }, [artwork?.id]);
 
   if (!artwork) return null;
@@ -106,13 +109,11 @@ export function ArtworkDetailModal({
     setInsightLoading(true);
     setInsightError('');
     try {
-      const res = await fetch('/api/ai/artwork-insight', {
+      const data = await safeFetchJson('/api/ai/artwork-insight', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ artworkId: artwork.id }),
+        body: { artworkId: artwork.id },
+        timeoutMs: 65000,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Could not generate interpretation.');
       setInsight(data.insight);
     } catch (err) {
       setInsightError(err.message || 'Unable to contact AI curator.');
@@ -143,34 +144,41 @@ export function ArtworkDetailModal({
     }
   };
 
-  const handleCollectionAdd = (colId) => {
+  const handleCollectionAdd = async (colId) => {
     setSelectedCollectionId(colId);
     if (colId) {
-      onAddToCollection?.(colId, artwork.id);
-      setShareNote('Added to your curated collection.');
-      setTimeout(() => setShareNote(''), 2500);
+      try {
+        await onAddToCollection?.(colId, artwork.id);
+        setShareNote('Added to your curated collection.');
+        setTimeout(() => setShareNote(''), 2500);
+      } catch (err) {
+        setShareNote(err?.message || 'Unable to update collection.');
+      }
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1C1917]/80 backdrop-blur-xs overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#1C1917]/80 backdrop-blur-xs overflow-y-auto p-0 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="artwork-detail-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="min-h-screen max-w-[1220px] mx-auto my-0 sm:my-6 bg-[#FBF9F5] border border-[#D6CEBE] shadow-2xl">
+      <div className="min-h-screen sm:min-h-0 max-w-[1220px] mx-auto bg-[#FBF9F5] sm:rounded-3xl border border-[#D6CEBE] shadow-2xl overflow-hidden animate-modal-in">
         {/* Dark Gallery Viewing Stage */}
-        <div className="bg-[#141210] text-[#FBF9F5] relative">
+        <div className="bg-gradient-to-br from-[#1C1917] via-[#1B1815] to-[#12100E] text-[#FBF9F5] relative">
           <div className="flex items-center justify-between px-4 sm:px-8 py-4 border-b border-white/10">
-            <p className="font-mono-tabular text-xs uppercase tracking-widest text-[#A8A29E]">
+            <p className="font-mono-tabular text-xs uppercase tracking-widest text-[#A8A29E] truncate pr-4">
               Accession {artwork.accessionNumber} · {artwork.sourceName}
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setZoomed((z) => !z)}
-                className="px-3 py-1.5 text-xs border border-white/20 text-[#E7E5E4] hover:bg-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs border border-white/20 text-[#E7E5E4] hover:bg-white/10 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
                 <span>{zoomed ? 'Fit Canvas' : 'Inspect Zoom'}</span>
@@ -179,31 +187,31 @@ export function ArtworkDetailModal({
                 type="button"
                 onClick={onClose}
                 aria-label="Close artwork detail"
-                className="p-2 text-[#E7E5E4] hover:bg-white/10 transition-colors cursor-pointer"
+                className="p-2 rounded-lg text-[#E7E5E4] hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
           </div>
 
-          <div className="p-6 sm:p-10 flex items-center justify-center overflow-auto max-h-[70vh]">
+          <div className="p-5 sm:p-10 flex items-center justify-center overflow-auto max-h-[68vh]">
             <img
               src={artwork.imagePath}
               alt={`${artwork.title} by ${artwork.artist}`}
               referrerPolicy="no-referrer"
               onClick={() => setZoomed((z) => !z)}
-              className={`transition-transform duration-300 ease-gallery cursor-zoom-in ${
-                zoomed ? 'scale-150 cursor-zoom-out my-16' : 'max-h-[58vh] w-auto object-contain'
+              className={`rounded-lg transition-transform duration-300 ease-gallery cursor-zoom-in ${
+                zoomed ? 'scale-150 cursor-zoom-out my-16' : 'max-h-[56vh] w-auto object-contain'
               }`}
             />
           </div>
         </div>
 
         {/* Archival Accession Metadata & Curatorial Reading */}
-        <div className="p-6 sm:p-10 space-y-10">
+        <div className="p-5 sm:p-10 space-y-10">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6 border-b border-[#E5DFD3] pb-8">
             <div className="space-y-2 max-w-2xl">
-              <p className="text-xs uppercase tracking-widest text-[#78716C]">
+              <p className="text-xs uppercase tracking-widest text-[#9A3412] font-medium">
                 {(artwork.categories || [artwork.category]).join(' · ')}
               </p>
               <h1
@@ -213,7 +221,8 @@ export function ArtworkDetailModal({
                 {artwork.title}
               </h1>
               <p className="text-base sm:text-lg text-[#44403C]">
-                {artwork.artistBio || artwork.artist} · <span className="font-mono-tabular">{artwork.date}</span>
+                {artwork.artistBio || artwork.artist} ·{' '}
+                <span className="font-mono-tabular">{artwork.date}</span>
               </p>
             </div>
 
@@ -223,7 +232,7 @@ export function ArtworkDetailModal({
                 type="button"
                 onClick={() => onToggleFavorite(artwork)}
                 aria-pressed={isFavorite}
-                className={`px-4 py-2.5 text-xs font-medium border transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                className={`px-4 py-2.5 rounded-xl text-xs font-medium border transition-colors inline-flex items-center gap-2 cursor-pointer ${
                   isFavorite
                     ? 'bg-[#9A3412] text-[#FBF9F5] border-[#9A3412]'
                     : 'bg-[#F3EFE7] text-[#1C1917] border-[#D6CEBE] hover:bg-[#EBE6DF]'
@@ -236,16 +245,16 @@ export function ArtworkDetailModal({
               <button
                 type="button"
                 onClick={() => onAskAssistant(artwork)}
-                className="px-4 py-2.5 text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center gap-2 cursor-pointer"
+                className="px-4 py-2.5 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] transition-colors inline-flex items-center gap-2 cursor-pointer shadow-xs"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>Ask Assistant</span>
+                <span>Ask ArtMind AI</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="px-3.5 py-2.5 text-xs font-medium border border-[#D6CEBE] text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[#14532D]" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copied' : 'Copy Link'}</span>
@@ -254,7 +263,7 @@ export function ArtworkDetailModal({
               <button
                 type="button"
                 onClick={handleShare}
-                className="px-3.5 py-2.5 text-xs font-medium border border-[#D6CEBE] text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-3.5 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Share2 className="w-3.5 h-3.5" />
                 <span>Share</span>
@@ -276,7 +285,7 @@ export function ArtworkDetailModal({
               </div>
 
               {/* AI Curatorial Interpretation (Clearly Separated) */}
-              <div className="border border-[#D6CEBE] bg-[#F3EFE7]/70 p-6 space-y-4">
+              <div className="rounded-2xl border border-[#D6CEBE] bg-[#F3EFE7]/80 p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display text-2xl font-medium text-[#1C1917]">
@@ -291,16 +300,18 @@ export function ArtworkDetailModal({
                       type="button"
                       onClick={handleGenerateInsight}
                       disabled={insightLoading}
-                      className="px-4 py-2 text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{insightLoading ? 'Generating...' : 'Generate AI Interpretation'}</span>
+                      <span>{insightLoading ? 'Generating…' : 'Generate AI Interpretation'}</span>
                     </button>
                   )}
                 </div>
 
                 {insightError && (
-                  <p className="text-xs text-[#9A3412]">{insightError}</p>
+                  <p className="text-xs text-[#9A3412] bg-[#FEF2F2] border border-[#9A3412]/30 rounded-xl p-3" role="alert">
+                    {insightError}
+                  </p>
                 )}
 
                 {insight && (
@@ -341,12 +352,12 @@ export function ArtworkDetailModal({
               </div>
 
               {/* Export & Collection Save Row */}
-              <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-[#E5DFD3]">
+              <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[#E5DFD3]">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={handleExportPdf}
-                    className="px-4 py-2 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] hover:bg-[#F3EFE7] text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white hover:bg-[#F3EFE7] text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Export PDF</span>
@@ -354,7 +365,7 @@ export function ArtworkDetailModal({
                   <button
                     type="button"
                     onClick={handleExportDocx}
-                    className="px-4 py-2 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] hover:bg-[#F3EFE7] text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white hover:bg-[#F3EFE7] text-[#1C1917] inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Export Word (.docx)</span>
@@ -372,9 +383,9 @@ export function ArtworkDetailModal({
                       id="add-to-col-select"
                       value={selectedCollectionId}
                       onChange={(e) => handleCollectionAdd(e.target.value)}
-                      className="text-xs border border-[#D6CEBE] bg-[#FBF9F5] px-2.5 py-2 text-[#1C1917]"
+                      className="text-xs rounded-xl border border-[#D6CEBE] bg-white px-3 py-2 text-[#1C1917]"
                     >
-                      <option value="">Add to collection...</option>
+                      <option value="">Add to collection…</option>
                       {collections.map((col) => (
                         <option key={col.id} value={col.id}>
                           {col.name}
@@ -393,9 +404,12 @@ export function ArtworkDetailModal({
                 <h2 className="text-xs font-semibold uppercase tracking-widest text-[#78716C] mb-3">
                   Dominant Extracted Palette
                 </h2>
-                <div className="flex items-center gap-2.5 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
                   {(artwork.palette || []).map((hex) => (
-                    <div key={hex} className="flex items-center gap-2 border border-[#E5DFD3] bg-[#F3EFE7] pr-2.5">
+                    <div
+                      key={hex}
+                      className="flex items-center gap-2 rounded-xl border border-[#E5DFD3] bg-white pr-2.5 overflow-hidden"
+                    >
                       <span
                         className="w-7 h-7 block border-r border-[#E5DFD3]"
                         style={{ backgroundColor: hex }}
@@ -427,7 +441,9 @@ export function ArtworkDetailModal({
                 </div>
                 <div className="py-3 grid grid-cols-3 gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Dimensions</dt>
-                  <dd className="col-span-2 font-mono-tabular text-xs text-[#1C1917]">{artwork.dimensions}</dd>
+                  <dd className="col-span-2 font-mono-tabular text-xs text-[#1C1917]">
+                    {artwork.dimensions}
+                  </dd>
                 </div>
                 <div className="py-3 grid grid-cols-3 gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Department</dt>
@@ -465,7 +481,7 @@ export function ArtworkDetailModal({
                     key={rel.id}
                     type="button"
                     onClick={() => onSelectArtwork(rel)}
-                    className="text-left group cursor-pointer"
+                    className="text-left group cursor-pointer rounded-xl p-1.5 hover:bg-[#F3EFE7] transition-colors"
                   >
                     <ArtworkImage
                       src={rel.imagePath}
@@ -473,6 +489,7 @@ export function ArtworkDetailModal({
                       title={rel.title}
                       artist={rel.artist}
                       aspectRatio="4 / 3"
+                      className="rounded-lg"
                       imgClassName="group-hover:scale-[1.04]"
                     />
                     <p className="font-display text-base font-medium text-[#1C1917] mt-2 leading-tight group-hover:text-[#1E3A8A] line-clamp-2">

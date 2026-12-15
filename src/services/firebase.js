@@ -44,15 +44,8 @@ export function handleFirestoreError(error, operationType, path) {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
       userId: auth.currentUser?.uid || null,
-      email: auth.currentUser?.email || null,
       emailVerified: auth.currentUser?.emailVerified ?? null,
       isAnonymous: auth.currentUser?.isAnonymous ?? null,
-      tenantId: auth.currentUser?.tenantId || null,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
     },
     operationType,
     path,
@@ -281,13 +274,18 @@ export async function saveUserAnalysis(uid, record) {
   if (!uid) return null;
   const analysisId = `ana-${Date.now().toString(36)}`;
   const path = `users/${uid}/analyses/${analysisId}`;
+  const cleanFileName = String(record.fileName || '').trim() || 'uploaded-painting';
+  const cleanStyle = String(record.likelyStyle || '').trim() || 'Unknown';
+  const cleanCategory = String(record.likelyCategory || '').trim() || 'Fine Art';
+  const cleanExplanation =
+    String(record.explanation || '').trim() || 'Visual style classification analysis recorded.';
   try {
     await setDoc(doc(db, 'users', uid, 'analyses', analysisId), {
       userId: uid,
-      fileName: String(record.fileName || 'uploaded-painting').slice(0, 200),
-      likelyStyle: String(record.likelyStyle || 'Unknown').slice(0, 160),
-      likelyCategory: String(record.likelyCategory || 'Fine Art').slice(0, 120),
-      explanation: String(record.explanation || '').slice(0, 2000),
+      fileName: cleanFileName.slice(0, 200),
+      likelyStyle: cleanStyle.slice(0, 160),
+      likelyCategory: cleanCategory.slice(0, 120),
+      explanation: cleanExplanation.slice(0, 2000),
       similarArtworkIds: (record.similarArtworkIds || []).slice(0, 10),
       createdAt: serverTimestamp(),
     });

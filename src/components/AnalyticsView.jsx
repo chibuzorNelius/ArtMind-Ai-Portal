@@ -1,29 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
+import { safeFetchJson } from '../services/apiClient.js';
 
 export function AnalyticsView({ onOpenArtwork }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadAnalytics = async () => {
+  const loadAnalytics = useCallback(async (signal) => {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/analytics');
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to load analytics.');
+      const json = await safeFetchJson('/api/analytics', { signal, timeoutMs: 12000 });
       setData(json);
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       setError(err.message || 'Unable to load analytics.');
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadAnalytics();
-  }, []);
+    const controller = new AbortController();
+    loadAnalytics(controller.signal);
+    return () => controller.abort();
+  }, [loadAnalytics]);
 
   const maxCatViews = Math.max(1, ...(data?.categoryBreakdown || []).map((c) => c.views));
 
@@ -47,9 +51,9 @@ export function AnalyticsView({ onOpenArtwork }) {
 
         <button
           type="button"
-          onClick={loadAnalytics}
+          onClick={() => loadAnalytics()}
           disabled={loading}
-          className="px-4 py-2 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#F3EFE7] inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F3EFE7] inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Metrics</span>
@@ -57,7 +61,7 @@ export function AnalyticsView({ onOpenArtwork }) {
       </header>
 
       {error && (
-        <div className="border border-[#9A3412]/40 bg-[#9A3412]/5 p-5 text-sm text-[#9A3412]" role="alert">
+        <div className="rounded-xl border border-[#9A3412]/40 bg-[#FEF2F2] p-5 text-sm text-[#9A3412]" role="alert">
           {error}
         </div>
       )}
@@ -67,7 +71,7 @@ export function AnalyticsView({ onOpenArtwork }) {
           {/* Recorded Totals */}
           <section
             aria-label="Recorded Event Totals"
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/50"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 rounded-2xl overflow-hidden border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/60"
           >
             <div className="p-5">
               <p className="text-xs text-[#78716C]">Artwork Views</p>
@@ -108,8 +112,8 @@ export function AnalyticsView({ onOpenArtwork }) {
           </section>
 
           {/* Category Breakdown & Most Viewed */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <section className="lg:col-span-6 border border-[#E5DFD3] bg-[#FBF9F5] p-6 space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <section className="lg:col-span-6 rounded-2xl border border-[#E5DFD3] bg-white p-6 space-y-5">
               <div>
                 <h2 className="font-display text-2xl font-medium text-[#1C1917]">
                   Category Distribution & Recorded Views
@@ -127,9 +131,9 @@ export function AnalyticsView({ onOpenArtwork }) {
                         {row.views} views · {row.catalogCount} works
                       </span>
                     </div>
-                    <div className="w-full h-2 bg-[#EBE6DF] overflow-hidden">
+                    <div className="w-full h-2 rounded-full bg-[#EBE6DF] overflow-hidden">
                       <div
-                        className="h-full bg-[#1E3A8A] transition-all duration-300"
+                        className="h-full rounded-full bg-[#1E3A8A] transition-all duration-300"
                         style={{ width: `${row.views ? Math.max(6, (row.views / maxCatViews) * 100) : 0}%` }}
                       />
                     </div>
@@ -138,7 +142,7 @@ export function AnalyticsView({ onOpenArtwork }) {
               </div>
             </section>
 
-            <section className="lg:col-span-6 border border-[#E5DFD3] bg-[#FBF9F5] p-6 space-y-5">
+            <section className="lg:col-span-6 rounded-2xl border border-[#E5DFD3] bg-white p-6 space-y-5">
               <h2 className="font-display text-2xl font-medium text-[#1C1917]">
                 Most Viewed Works (Recorded)
               </h2>
@@ -154,7 +158,7 @@ export function AnalyticsView({ onOpenArtwork }) {
                       key={artwork.id}
                       type="button"
                       onClick={() => onOpenArtwork(artwork)}
-                      className="w-full py-2.5 flex items-center justify-between gap-4 text-left hover:bg-[#F3EFE7]/70 px-2 cursor-pointer"
+                      className="w-full py-2.5 flex items-center justify-between gap-4 text-left hover:bg-[#F3EFE7]/70 px-2 rounded-lg cursor-pointer"
                     >
                       <div className="min-w-0">
                         <p className="font-display text-lg font-medium text-[#1C1917] truncate">
@@ -175,8 +179,8 @@ export function AnalyticsView({ onOpenArtwork }) {
           </div>
 
           {/* Recent Searches & Event Log */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <section className="lg:col-span-5 border border-[#E5DFD3] bg-[#FBF9F5] p-6 space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <section className="lg:col-span-5 rounded-2xl border border-[#E5DFD3] bg-white p-6 space-y-4">
               <h2 className="font-display text-2xl font-medium text-[#1C1917]">
                 Recent Search Queries
               </h2>
@@ -196,7 +200,7 @@ export function AnalyticsView({ onOpenArtwork }) {
               )}
             </section>
 
-            <section className="lg:col-span-7 border border-[#E5DFD3] bg-[#FBF9F5] p-6 space-y-4">
+            <section className="lg:col-span-7 rounded-2xl border border-[#E5DFD3] bg-white p-6 space-y-4">
               <h2 className="font-display text-2xl font-medium text-[#1C1917]">
                 Recent Interaction Events
               </h2>

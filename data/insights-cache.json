@@ -1,16 +1,44 @@
 {
-  "art-001": {
-    "visualReading": "In this AI curatorial interpretation, Piet Mondrian's 1927 square canvas achieves a state of dynamic equilibrium through radical reduction. Stripping away all references to the observable natural world, the composition relies on an asymmetrical network of crisp black horizontal and vertical lines that divide the 49.5 by 49.5 centimeter field into interlocking rectangles. Rather than establishing a central focal point, the eye is guided across the surface by the deliberate weighting of primary red, yellow, and blue planes balanced against expansive areas of white and subtle tonal neutrals. Through this disciplined interplay of line, color, and proportion, the AI curatorial reading suggests a visual metaphor for harmony in which opposing forces—verticality and horizontality, vibrant pigment and stark non-color—coexist in quiet tension.",
-    "techniqueAndLight": "Executed in oil on canvas, the painting reveals a subtle physicality that counters any impression of cold, mechanical precision. Close inspection of Mondrian's Neo-Plasticist method shows deliberate hand-painted brushwork, slight variations in paint thickness, and nuanced off-white tones that absorb and reflect ambient light differently than the dense black grid. The crisp edges where primary colors meet the linear structure create an optical vibrancy, making the planes appear to advance or recede slightly within the shallow space of the square canvas. Set within its 62.2 by 62.6 centimeter frame, the painted surface projects a quiet luminosity that rewards slow, close-range observation.",
-    "artHistoricalSignificance": "Created in 1927 at the height of Mondrian's mature De Stijl period, Composition with Red, Yellow, and Blue (Cleveland Museum of Art, 1967.215) exemplifies his evolution from 1910s Cubism toward pure geometric abstraction. Deeply philosophical in the wake of World War I, Mondrian envisioned Neo-Plasticism as a universal visual language capable of transcending individual ego and national boundaries to inspire a more harmonious modern society. Within the broader trajectory of twentieth-century modernism, this work stands as a foundational monument of geometric abstraction, influencing not only painting but also modern architecture, typography, and industrial design.",
+  "art-002": {
+    "visualReading": "In Morning Glory with Black, O'Keeffe magnifies a single blossom until its sweeping, pleated petals fill the entire canvas, transforming a familiar botanical subject into an enveloping abstract composition. The stark contrast between the luminous white folds and the deep, velvety black center creates a powerful sense of depth and visual drama.",
+    "techniqueAndLight": "Working in oil on canvas, O'Keeffe employs smooth, almost imperceptible brushwork to model the delicate transitions of light across the flower's curving surfaces. The dramatic interplay of bright illumination on the outer petals and the absorbing darkness of the interior emphasizes the sculptural volume and organic geometry of the form.",
+    "artHistoricalSignificance": "Painted in 1926, this work exemplifies O'Keeffe's modernist approach to nature, drawing inspiration from the close-up framing of contemporary photography to distill natural forms into pure abstract design. Despite critics' frequent attempts to read her floral paintings through the lens of gender and female sexuality, O'Keeffe insisted on their formalist autonomy as studies of color, shape, and scale.",
     "viewingPrompts": [
-      "Notice how the square format avoids symmetry: how do the sizes and placements of the red, yellow, and blue rectangles balance the larger white spaces?",
-      "Look closely at the white and colored areas in gallery light—can you detect subtle brushstrokes and shifts in paint texture beneath the crisp geometric structure?",
-      "Consider Mondrian's post-World War I ideal of a universal visual language: what emotional or meditative states do these pure lines and primary colors evoke for you without recognizable imagery?",
-      "Observe how the black lines interact with the outer edges of the unframed canvas and its surrounding frame—do the forms feel contained, or as if they extend beyond the picture plane?"
+      "Notice how the cropped edges of the petals make the flower appear monumental, extending beyond the confines of the frame.",
+      "Observe the subtle tonal shifts within the white petals that create a sense of soft, unfolding movement.",
+      "Consider how the deep black center anchors the composition, balancing the airy, expansive quality of the surrounding forms."
     ],
-    "generatedAt": "2026-12-13T20:46:53.420Z",
+    "provider": "gemini",
     "model": "gemini-4-hydrogen",
+    "generatedAt": "2026-12-15T21:43:09.770Z",
+    "disclaimer": "AI curatorial commentary generated from verified museum record. Historical facts remain anchored to the source archive."
+  },
+  "art-001": {
+    "visualReading": "In this AI curatorial interpretation, Mondrian's 1927 composition balances a dynamic grid of crisp black horizontal and vertical lines against stark white planes and blocks of primary red, yellow, and blue. The asymmetrical arrangement creates a sense of equilibrium and rhythmic tension without relying on any recognizable natural forms.",
+    "techniqueAndLight": "Applied in oil on canvas, the flat, unmodulated planes of color emphasize the physical surface of the painting rather than illusionistic depth. The interplay between the luminous white grounds and the dense black lines generates a crisp, architectural clarity that seems to radiate its own internal light.",
+    "artHistoricalSignificance": "As a leading figure of the De Stijl movement, Mondrian sought to distill art to its purest geometric elements in the wake of World War I. This work exemplifies his philosophical belief that a universal visual language of primary colors and orthogonal lines could foster harmony in modern society.",
+    "viewingPrompts": [
+      "Notice how the varying widths of the black lines affect the visual weight of the colored rectangles.",
+      "Observe how the asymmetrical placement of red, yellow, and blue still achieves a sense of overall balance.",
+      "Consider how the flat, geometric surface differs from traditional paintings that depict three-dimensional space."
+    ],
+    "provider": "gemini",
+    "model": "gemini-4-hydrogen",
+    "generatedAt": "2026-12-15T21:43:20.582Z",
+    "disclaimer": "AI curatorial commentary generated from verified museum record. Historical facts remain anchored to the source archive."
+  },
+  "art-003": {
+    "visualReading": "Maurice Denis portrays a Breton religious procession with flattened, decorative shapes that prioritize rhythmic design over naturalism. Young women in white lead the ceremony, followed by married women in black carrying an icon.",
+    "techniqueAndLight": "The artist employs non-naturalistic color choices and simplified forms to create a tapestry-like surface across the canvas. Rather than mimicking optical reality, the application of paint emphasizes the two-dimensional picture plane.",
+    "artHistoricalSignificance": "Created in 1891, this work reflects the core philosophy of the Nabis group, who sought to restore spiritual transcendence to modern painting. It exemplifies Denis's famous definition of a painting as a flat surface covered with colors assembled in a certain order.",
+    "viewingPrompts": [
+      "Observe how the figures are integrated into the surrounding landscape through rhythmic, simplified patterns.",
+      "Notice the symbolic use of white and black attire to differentiate the roles of the women in the procession.",
+      "Consider how the rejection of traditional perspective enhances the decorative, spiritual quality of the scene."
+    ],
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "generatedAt": "2026-12-15T21:52:26.182Z",
     "disclaimer": "AI curatorial commentary generated from verified museum record. Historical facts remain anchored to the source archive."
   }
 }

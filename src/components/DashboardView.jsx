@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FolderPlus, Heart, Plus, Trash2, ArrowRight } from 'lucide-react';
 import { ArtworkImage } from './ArtworkImage.jsx';
 import { buildPersonalizedRecommendations } from '../utils/recommendations.js';
+import { safeFetchJson } from '../services/apiClient.js';
 
 export function DashboardView({
   artworks,
+  aiConfigured = false,
   user,
   onSignIn,
   favorites,
@@ -38,7 +40,21 @@ export function DashboardView({
     [history, artById],
   );
 
-  const recommendations = useMemo(
+  const [aiRecs, setAiRecs] = useState(null);
+  const [aiRecsModel, setAiRecsModel] = useState('');
+  const [colError, setColError] = useState('');
+  const lastRecSigRef = useRef('');
+
+  const favoriteIdList = useMemo(
+    () => favorites.map((f) => f.artworkId || f.id).filter(Boolean),
+    [favorites],
+  );
+  const viewedIdList = useMemo(
+    () => history.slice(0, 10).map((h) => h.artworkId || h.id).filter(Boolean),
+    [history],
+  );
+
+  const baselineRecommendations = useMemo(
     () =>
       buildPersonalizedRecommendations({
         artworks,
@@ -50,6 +66,50 @@ export function DashboardView({
       }),
     [artworks, favorites, history, recentSearches, popularityMap],
   );
+
+  useEffect(() => {
+    const hasSignals = favoriteIdList.length > 0 || viewedIdList.length > 0 || recentSearches.length > 0;
+    if (!aiConfigured || !hasSignals || !artworks.length) {
+      setAiRecs(null);
+      setAiRecsModel('');
+      lastRecSigRef.current = '';
+      return;
+    }
+
+    const sig = JSON.stringify({
+      f: favoriteIdList.slice(0, 12),
+      v: viewedIdList.slice(0, 12),
+      s: recentSearches.slice(0, 6),
+    });
+    if (sig === lastRecSigRef.current) return;
+
+    const controller = new AbortController();
+    safeFetchJson('/api/ai/recommendations', {
+      method: 'POST',
+      signal: controller.signal,
+      timeoutMs: 65000,
+      body: {
+        favoriteIds: favoriteIdList,
+        viewedIds: viewedIdList,
+        searchQueries: recentSearches,
+        limit: 6,
+      },
+    })
+      .then((data) => {
+        if (data?.recommendations?.length) {
+          lastRecSigRef.current = sig;
+          setAiRecs(data.recommendations);
+          setAiRecsModel(data.model || 'Gemini');
+        }
+      })
+      .catch(() => {
+        // Silent fallback to deterministic baseline recommendations
+      });
+
+    return () => controller.abort();
+  }, [aiConfigured, artworks.length, favoriteIdList, viewedIdList, recentSearches]);
+
+  const recommendations = aiRecs?.length ? aiRecs : baselineRecommendations;
 
   const affinityBreakdown = useMemo(() => {
     const catCounts = new Map();
@@ -67,9 +127,14 @@ export function DashboardView({
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!newColName.trim()) return;
-    await onCreateCollection({ name: newColName.trim(), notes: newColNotes.trim() });
-    setNewColName('');
-    setNewColNotes('');
+    setColError('');
+    try {
+      await onCreateCollection({ name: newColName.trim(), notes: newColNotes.trim() });
+      setNewColName('');
+      setNewColNotes('');
+    } catch (err) {
+      setColError(err?.message || 'Unable to create collection right now.');
+    }
   };
 
   return (
@@ -95,7 +160,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={onSignIn}
-              className="px-5 py-2.5 text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] transition-colors cursor-pointer"
             >
               Sign In to Sync Cloud Study
             </button>
@@ -103,7 +168,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('gallery')}
-            className="px-4 py-2.5 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span>Return to Gallery</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -112,7 +177,7 @@ export function DashboardView({
       </header>
 
       {/* Summary KPI Strip */}
-      <section aria-label="Collector Metrics" className="grid grid-cols-2 lg:grid-cols-4 border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/50">
+      <section aria-label="Collector Metrics" className="grid grid-cols-2 lg:grid-cols-4 rounded-2xl overflow-hidden border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/60">
         <div className="p-6">
           <p className="text-xs uppercase tracking-wider text-[#78716C]">Saved Favorites</p>
           <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
@@ -147,14 +212,16 @@ export function DashboardView({
               Recommended for Your Eye
             </h2>
             <p className="text-xs text-[#78716C] mt-1">
-              Derived transparently from your favorited works, viewing history, pigment affinities, and search interests.
+              {aiRecsModel
+                ? `Curated via Gemini (${aiRecsModel}) from your favorites, viewing history, and search interests.`
+                : 'Derived transparently from your favorited works, viewing history, pigment affinities, and search interests.'}
             </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {recommendations.map(({ artwork, reason }) => (
-            <article key={artwork.id} className="group border-b border-[#E5DFD3] pb-5">
+            <article key={artwork.id} className="group rounded-2xl bg-white border border-[#E5DFD3] p-3.5 transition-all hover:-translate-y-0.5 hover:shadow-md">
               <button
                 type="button"
                 onClick={() => onOpenArtwork(artwork)}
@@ -166,6 +233,7 @@ export function DashboardView({
                   title={artwork.title}
                   artist={artwork.artist}
                   aspectRatio="4 / 3"
+                  className="rounded-xl"
                   imgClassName="group-hover:scale-[1.03]"
                 />
                 <h3 className="font-display text-xl font-medium text-[#1C1917] mt-3 group-hover:text-[#1E3A8A]">
@@ -325,7 +393,7 @@ export function DashboardView({
           </div>
         </div>
 
-        <form onSubmit={handleCreateSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-[#F3EFE7] border border-[#E5DFD3] p-4">
+        <form onSubmit={handleCreateSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3 rounded-2xl bg-[#F3EFE7] border border-[#E5DFD3] p-4">
           <div className="sm:col-span-4">
             <label htmlFor="new-col-name" className="sr-only">Collection Name</label>
             <input
@@ -335,7 +403,7 @@ export function DashboardView({
               value={newColName}
               onChange={(e) => setNewColName(e.target.value)}
               placeholder="New collection title (e.g. Ultramarine Studies)"
-              className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+              className="w-full px-3 py-2 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917]"
             />
           </div>
           <div className="sm:col-span-6">
@@ -346,19 +414,20 @@ export function DashboardView({
               value={newColNotes}
               onChange={(e) => setNewColNotes(e.target.value)}
               placeholder="Optional curatorial note..."
-              className="w-full px-3 py-2 text-xs bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+              className="w-full px-3 py-2 rounded-xl text-xs bg-white border border-[#D6CEBE] text-[#1C1917]"
             />
           </div>
           <div className="sm:col-span-2">
             <button
               type="submit"
-              className="w-full px-4 py-2 text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className="w-full px-4 py-2 rounded-xl text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Create</span>
             </button>
           </div>
         </form>
+        {colError && <p className="text-xs text-[#9A3412]" role="alert">{colError}</p>}
 
         {collections.length === 0 ? (
           <p className="text-sm text-[#78716C]">No custom collections yet.</p>
@@ -367,7 +436,7 @@ export function DashboardView({
             {collections.map((col) => {
               const items = (col.artworkIds || []).map((id) => artById.get(id)).filter(Boolean);
               return (
-                <div key={col.id} className="border border-[#E5DFD3] bg-[#FBF9F5] p-5 space-y-4">
+                <div key={col.id} className="rounded-2xl border border-[#E5DFD3] bg-white p-5 space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h3 className="font-display text-2xl font-medium text-[#1C1917] flex items-center gap-2">

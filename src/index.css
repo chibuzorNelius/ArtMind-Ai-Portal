@@ -6,11 +6,26 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+:root {
+  --artmind-paper: #FBF9F5;
+  --artmind-surface: #F3EFE7;
+  --artmind-limestone: #EBE6DF;
+  --artmind-border: #E5DFD3;
+  --artmind-border-strong: #D6CEBE;
+  --artmind-ink: #1C1917;
+  --artmind-ink-muted: #57534E;
+  --artmind-ink-subtle: #78716C;
+  --artmind-lapis: #1E3A8A;
+  --artmind-terracotta: #9A3412;
+  --artmind-ochre: #B45309;
+  --artmind-verdigris: #14532D;
+}
+
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #FBF9F5;
-    color: #1C1917;
+    background-color: var(--artmind-paper);
+    color: var(--artmind-ink);
     scroll-behavior: smooth;
   }
 
@@ -30,6 +45,128 @@
 
 .ease-gallery {
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Gallery & Assistant compositor-only animations */
+@keyframes artmindFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes artmindDrawerIn {
+  from {
+    opacity: 0.96;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes artmindModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes artmindTypingDot {
+  0%, 60%, 100% {
+    opacity: 0.32;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes artmindLauncherHalo {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.08;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes artmindHeartPop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.22);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: artmindFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-drawer-in {
+  animation: artmindDrawerIn 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-modal-in {
+  animation: artmindModalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-heart-pop {
+  animation: artmindHeartPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.typing-dot {
+  animation: artmindTypingDot 1.15s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+.launcher-halo {
+  animation: artmindLauncherHalo 3.4s ease-in-out infinite;
+}
+
+.art-card-defer {
+  content-visibility: auto;
+  contain-intrinsic-size: 360px 420px;
+}
+
+.artmind-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.artmind-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.artmind-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.28);
+  border-radius: 9999px;
+}
+
+.artmind-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(87, 83, 78, 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

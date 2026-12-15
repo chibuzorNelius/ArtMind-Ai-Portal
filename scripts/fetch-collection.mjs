@@ -131,12 +131,12 @@ function extractPaletteAndResize(localFilePath) {
   const colors = [];
   const colorFamilies = new Set();
   for (const line of txt.split('\n')) {
-    const match = line.match(/\((\d+),(\d+),(\d+)/);
+    const match = line.match(/\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
     const hexMatch = line.match(/#[0-9A-Fa-f]{6}/);
     if (match && hexMatch) {
-      const r = Number(match[1]);
-      const g = Number(match[2]);
-      const b = Number(match[3]);
+      const r = Math.round(Number(match[1]));
+      const g = Math.round(Number(match[2]));
+      const b = Math.round(Number(match[3]));
       colors.push(hexMatch[0].toUpperCase());
       colorFamilies.add(rgbToColorFamily(r, g, b));
     }

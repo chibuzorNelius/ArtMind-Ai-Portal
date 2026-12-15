@@ -1,35 +1,192 @@
 {
   "source": "ArtMind Express Interaction Store (real recorded events only)",
   "startedAt": "2026-12-13T20:40:12.356Z",
-  "lastUpdatedAt": "2026-12-13T20:46:50.625Z",
+  "lastUpdatedAt": "2026-12-15T21:53:10.175Z",
   "totals": {
-    "views": 3,
-    "favorites": 3,
+    "views": 10,
+    "favorites": 7,
     "unfavorites": 0,
-    "searches": 1,
-    "analyses": 5,
-    "assistantMessages": 2,
+    "searches": 3,
+    "analyses": 8,
+    "assistantMessages": 8,
     "exports": 0
   },
   "viewsByArtwork": {
-    "art-001": 3
+    "art-001": 9,
+    "art-004": 1
   },
   "favoritesByArtwork": {
-    "art-001": 3
+    "art-001": 6,
+    "art-004": 1
   },
   "viewsByCategory": {
-    "Abstract art": 3
+    "Abstract art": 10
   },
   "viewsByStyle": {
-    "De Stijl / Geometric Abstraction": 3
+    "De Stijl / Geometric Abstraction": 9,
+    "Modernism / Abstraction": 1
   },
   "recentSearches": [
     {
       "query": "Paintings with blue and gold",
-      "timestamp": "2026-12-13T20:40:43.554Z"
+      "timestamp": "2026-12-15T13:59:37.353Z"
     }
   ],
   "recentEvents": [
+    {
+      "type": "assistant",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Tell me about Mondrian Composition with Red, Yellow, and Blue.",
+      "timestamp": "2026-12-15T21:53:10.175Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "001-composition-with-red-yellow-and-blue.jpg (De Stijl / Geometric Abstraction)",
+      "timestamp": "2026-12-15T21:52:57.972Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": "What distinguishes Mondrian work in this collection?",
+      "timestamp": "2026-12-15T21:52:18.883Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T21:45:10.479Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "What defines Mondrian and De Stijl abstraction in this collection?",
+      "timestamp": "2026-12-15T21:45:09.483Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T21:44:17.950Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "What defines Mondrian and De Stijl abstraction in this collection?",
+      "timestamp": "2026-12-15T21:44:16.040Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "001-composition-with-red-yellow-and-blue.jpg (De Stijl (Neoplasticism))",
+      "timestamp": "2026-12-15T21:42:57.178Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": "Tell me about impressionist seascapes",
+      "timestamp": "2026-12-15T21:42:17.993Z"
+    },
+    {
+      "type": "analyze",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "sample.jpg (Early Impressionism / 19th-Century French Realism)",
+      "timestamp": "2026-12-15T21:41:01.175Z"
+    },
+    {
+      "type": "assistant",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": "Explain Piet Mondrian De Stijl in one short paragraph.",
+      "timestamp": "2026-12-15T21:39:51.569Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T21:31:01.191Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T21:31:01.097Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T14:21:27.135Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-004",
+      "artworkTitle": "Rock at Sea",
+      "detail": null,
+      "timestamp": "2026-12-15T14:01:41.799Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-004",
+      "artworkTitle": "Rock at Sea",
+      "detail": null,
+      "timestamp": "2026-12-15T14:01:41.713Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T13:59:37.712Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T13:59:37.568Z"
+    },
+    {
+      "type": "search",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Paintings with blue and gold",
+      "timestamp": "2026-12-15T13:59:37.353Z"
+    },
+    {
+      "type": "favorite",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T13:59:26.170Z"
+    },
+    {
+      "type": "view",
+      "artworkId": "art-001",
+      "artworkTitle": "Composition with Red, Yellow, and Blue",
+      "detail": null,
+      "timestamp": "2026-12-15T13:59:25.872Z"
+    },
+    {
+      "type": "search",
+      "artworkId": null,
+      "artworkTitle": null,
+      "detail": "Paintings with blue and gold",
+      "timestamp": "2026-12-15T13:59:25.624Z"
+    },
     {
       "type": "assistant",
       "artworkId": null,

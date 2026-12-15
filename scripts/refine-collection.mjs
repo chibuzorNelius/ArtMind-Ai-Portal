@@ -94,11 +94,11 @@ function extractPaletteAndResize(localFilePath) {
   const txt = execFileSync('convert', [localFilePath, '-resize', '120x120>', '-colors', '5', '-unique-colors', 'txt:-'], { encoding: 'utf8' });
   const colors = [], colorFamilies = new Set();
   for (const line of txt.split('\n')) {
-    const match = line.match(/\((\d+),(\d+),(\d+)/);
+    const match = line.match(/\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/);
     const hexMatch = line.match(/#[0-9A-Fa-f]{6}/);
     if (match && hexMatch) {
       colors.push(hexMatch[0].toUpperCase());
-      colorFamilies.add(rgbToColorFamily(Number(match[1]), Number(match[2]), Number(match[3])));
+      colorFamilies.add(rgbToColorFamily(Math.round(Number(match[1])), Math.round(Number(match[2])), Math.round(Number(match[3]))));
     }
   }
   return { width: Number(wStr) || 800, height: Number(hStr) || 600, palette: colors.slice(0, 5), colorFamilies: Array.from(colorFamilies) };

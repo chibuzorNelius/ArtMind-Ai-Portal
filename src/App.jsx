@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TopBar } from './components/TopBar.jsx';
 import { Footer } from './components/Footer.jsx';
 import { GalleryView } from './components/GalleryView.jsx';
@@ -7,6 +7,9 @@ import { AiRecognitionView } from './components/AiRecognitionView.jsx';
 import { ArtAssistantView } from './components/ArtAssistantView.jsx';
 import { DashboardView } from './components/DashboardView.jsx';
 import { AnalyticsView } from './components/AnalyticsView.jsx';
+import { FloatingAiAssistant } from './components/FloatingAiAssistant.jsx';
+import { useAssistantChat } from './hooks/useAssistantChat.js';
+import { safeFetchJson } from './services/apiClient.js';
 import { extractFacets, filterAndSortArtworks } from './utils/catalogueEngine.js';
 import {
   addUserFavorite,
@@ -68,13 +71,16 @@ export default function App() {
   const [popularityMap, setPopularityMap] = useState({});
   const [loadingCatalogue, setLoadingCatalogue] = useState(true);
   const [catalogueError, setCatalogueError] = useState('');
+  const [aiConfigured, setAiConfigured] = useState(false);
 
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [searchMeta, setSearchMeta] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
+  const searchReqIdRef = useRef(0);
 
   const [selectedArtwork, setSelectedArtwork] = useState(null);
-  const [assistantContextArtwork, setAssistantContextArtwork] = useState(null);
+  const [assistantDrawerOpen, setAssistantDrawerOpen] = useState(false);
+  const assistantPageInputRef = useRef(null);
 
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -86,21 +92,23 @@ export default function App() {
   const [analyses, setAnalyses] = useState(() => readLocal(STORAGE_KEYS.analyses, []));
   const [recentSearches, setRecentSearches] = useState(() => readLocal(STORAGE_KEYS.searches, []));
 
+  const assistantChat = useAssistantChat({
+    artworks,
+    favorites,
+    history,
+    activeArtwork: selectedArtwork,
+  });
+
   // Load 100-artwork museum catalogue from Express API
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     setLoadingCatalogue(true);
-    fetch('/api/artworks')
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Failed to load artworks.');
-        return data;
-      })
+    safeFetchJson('/api/artworks', { signal: controller.signal, timeoutMs: 15000 })
       .then((data) => {
-        if (cancelled) return;
         const list = data.artworks || [];
         setArtworks(list);
         setPopularityMap(data.popularity || {});
+        setAiConfigured(Boolean(data.aiConfigured));
         setCatalogueError('');
 
         // Support deep link ?artwork=art-001
@@ -112,14 +120,17 @@ export default function App() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setCatalogueError(err.message || 'Unable to load museum catalogue.');
+        if (err?.name === 'AbortError') return;
+        setCatalogueError(err.message || 'Unable to load museum catalogue.');
       })
       .finally(() => {
-        if (!cancelled) setLoadingCatalogue(false);
+        if (!controller.signal.aborted) {
+          setLoadingCatalogue(false);
+        }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, []);
 
@@ -195,8 +206,10 @@ export default function App() {
   const handleSearchSubmit = useCallback(
     async (queryText) => {
       const clean = String(queryText || '').trim();
+      const reqId = ++searchReqIdRef.current;
       if (!clean) {
         setSearchMeta(null);
+        setSearchLoading(false);
         return;
       }
 
@@ -209,13 +222,12 @@ export default function App() {
       });
 
       try {
-        const res = await fetch('/api/search/interpret', {
+        const data = await safeFetchJson('/api/search/interpret', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query: clean }),
+          body: { query: clean },
+          timeoutMs: 65000,
         });
-        const data = await res.json();
-        if (res.ok) {
+        if (reqId === searchReqIdRef.current) {
           setSearchMeta({
             aiInterpreted: data.aiInterpreted,
             method: data.method,
@@ -223,10 +235,19 @@ export default function App() {
             aiWarning: data.aiWarning,
           });
         }
-      } catch {
-        // Local filter remains active
+      } catch (err) {
+        if (reqId === searchReqIdRef.current) {
+          setSearchMeta({
+            aiInterpreted: false,
+            method: 'Local catalogue matching',
+            intent: null,
+            aiWarning: err?.message || 'AI search interpreter unreachable; matched locally.',
+          });
+        }
       } finally {
-        setSearchLoading(false);
+        if (reqId === searchReqIdRef.current) {
+          setSearchLoading(false);
+        }
       }
     },
     [recordServerEvent],
@@ -346,10 +367,15 @@ export default function App() {
   const handleCreateCollection = useCallback(
     async ({ name, notes }) => {
       if (user?.uid) {
-        const id = await createUserCollection(user.uid, { name, notes, artworkIds: [] });
-        const cols = await fetchUserCollections(user.uid);
-        setCollections(cols);
-        return id;
+        try {
+          const id = await createUserCollection(user.uid, { name, notes, artworkIds: [] });
+          const cols = await fetchUserCollections(user.uid);
+          setCollections(cols);
+          return id;
+        } catch (err) {
+          setStatusBanner('Could not create collection in cloud storage.');
+          throw err;
+        }
       }
       const newCol = {
         id: `col-${Date.now().toString(36)}`,
@@ -375,9 +401,14 @@ export default function App() {
       const nextIds = Array.from(new Set([...(target.artworkIds || []), artworkId])).slice(0, 50);
 
       if (user?.uid) {
-        await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
-        const cols = await fetchUserCollections(user.uid);
-        setCollections(cols);
+        try {
+          await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
+          const cols = await fetchUserCollections(user.uid);
+          setCollections(cols);
+        } catch (err) {
+          setStatusBanner('Could not update collection in cloud storage.');
+          throw err;
+        }
       } else {
         setCollections((prev) => {
           const next = prev.map((c) => (c.id === collectionId ? { ...c, artworkIds: nextIds } : c));
@@ -396,9 +427,14 @@ export default function App() {
       const nextIds = (target.artworkIds || []).filter((id) => id !== artworkId);
 
       if (user?.uid) {
-        await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
-        const cols = await fetchUserCollections(user.uid);
-        setCollections(cols);
+        try {
+          await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
+          const cols = await fetchUserCollections(user.uid);
+          setCollections(cols);
+        } catch (err) {
+          setStatusBanner('Could not remove artwork from collection in cloud storage.');
+          throw err;
+        }
       } else {
         setCollections((prev) => {
           const next = prev.map((c) => (c.id === collectionId ? { ...c, artworkIds: nextIds } : c));
@@ -413,9 +449,14 @@ export default function App() {
   const handleDeleteCollection = useCallback(
     async (collectionId) => {
       if (user?.uid) {
-        await deleteUserCollection(user.uid, collectionId);
-        const cols = await fetchUserCollections(user.uid);
-        setCollections(cols);
+        try {
+          await deleteUserCollection(user.uid, collectionId);
+          const cols = await fetchUserCollections(user.uid);
+          setCollections(cols);
+        } catch (err) {
+          setStatusBanner('Could not delete collection from cloud storage.');
+          throw err;
+        }
       } else {
         setCollections((prev) => {
           const next = prev.filter((c) => c.id !== collectionId);
@@ -430,9 +471,14 @@ export default function App() {
   const handleSaveAnalysis = useCallback(
     async (record) => {
       if (user?.uid) {
-        await saveUserAnalysis(user.uid, record);
-        const fresh = await fetchUserAnalyses(user.uid);
-        setAnalyses(fresh);
+        try {
+          await saveUserAnalysis(user.uid, record);
+          const fresh = await fetchUserAnalyses(user.uid);
+          setAnalyses(fresh);
+        } catch (err) {
+          setStatusBanner('Could not save analysis record to cloud storage.');
+          throw err;
+        }
       } else {
         setAnalyses((prev) => {
           const next = [{ ...record, id: `ana-${Date.now().toString(36)}` }, ...prev].slice(0, 20);
@@ -463,10 +509,19 @@ export default function App() {
   };
 
   const handleAskAssistantFromDetail = (artwork) => {
-    setAssistantContextArtwork(artwork);
+    assistantChat.pinPrimaryArtwork(artwork.id);
     handleCloseArtwork();
-    setActiveView('assistant');
+    if (activeView === 'assistant') {
+      setTimeout(() => assistantPageInputRef.current?.focus(), 50);
+    } else {
+      setAssistantDrawerOpen(true);
+    }
   };
+
+  const pinnedArtworkForDrawer = useMemo(() => {
+    const targetId = assistantChat.compareA || selectedArtwork?.id || '';
+    return artworks.find((a) => a.id === targetId) || null;
+  }, [artworks, assistantChat.compareA, selectedArtwork?.id]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
@@ -527,14 +582,17 @@ export default function App() {
         {activeView === 'assistant' && (
           <ArtAssistantView
             artworks={artworks}
-            initialContextArtwork={assistantContextArtwork}
+            chatState={assistantChat}
             onOpenArtwork={handleOpenArtwork}
+            onNavigate={setActiveView}
+            composerInputRef={assistantPageInputRef}
           />
         )}
 
         {activeView === 'dashboard' && (
           <DashboardView
             artworks={artworks}
+            aiConfigured={aiConfigured}
             user={user}
             onSignIn={handleSignIn}
             favorites={favorites}
@@ -558,6 +616,27 @@ export default function App() {
       </div>
 
       <Footer onNavigate={setActiveView} artworkCount={artworks.length} />
+
+      <FloatingAiAssistant
+        isOpen={assistantDrawerOpen}
+        onToggle={() => setAssistantDrawerOpen((prev) => !prev)}
+        onClose={() => setAssistantDrawerOpen(false)}
+        activeView={activeView}
+        modalOpen={Boolean(selectedArtwork)}
+        artworks={artworks}
+        pinnedArtwork={pinnedArtworkForDrawer}
+        onClearPinnedArtwork={
+          assistantChat.compareA ? () => assistantChat.setCompareA('') : undefined
+        }
+        onPinArtwork={assistantChat.pinPrimaryArtwork}
+        chatState={assistantChat}
+        onOpenArtwork={handleOpenArtwork}
+        onNavigate={setActiveView}
+        onFocusPageComposer={() => {
+          assistantPageInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          assistantPageInputRef.current?.focus();
+        }}
+      />
 
       {selectedArtwork && (
         <ArtworkDetailModal

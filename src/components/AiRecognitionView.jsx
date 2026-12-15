@@ -1,9 +1,64 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, BookmarkCheck, ImagePlus, Loader2, Sparkles, Upload } from 'lucide-react';
 import { ArtworkImage } from './ArtworkImage.jsx';
+import { safeFetchJson } from '../services/apiClient.js';
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_BYTES = 6 * 1024 * 1024;
+
+async function encodeImageForAnalysis(file) {
+  const readRaw = () =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const str = String(reader.result || '');
+        const comma = str.indexOf(',');
+        resolve({ base64: comma >= 0 ? str.slice(comma + 1) : str, mimeType: file.type });
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+
+  // Resize large photos (>300KB) down to max 1024px JPEG so upload & Gemini Vision run in a few seconds
+  if (file.size <= 300 * 1024) {
+    return readRaw();
+  }
+
+  try {
+    const imgUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = imgUrl;
+      });
+
+      const maxEdge = 1024;
+      const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const w = Math.max(1, Math.round((img.naturalWidth || maxEdge) * scale));
+      const h = Math.max(1, Math.round((img.naturalHeight || maxEdge) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return readRaw();
+      ctx.drawImage(img, 0, 0, w, h);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+      const comma = dataUrl.indexOf(',');
+      return {
+        base64: comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl,
+        mimeType: 'image/jpeg',
+      };
+    } finally {
+      URL.revokeObjectURL(imgUrl);
+    }
+  } catch {
+    return readRaw();
+  }
+}
 
 export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
   const fileInputRef = useRef(null);
@@ -15,6 +70,12 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
   const [apiError, setApiError] = useState('');
   const [result, setResult] = useState(null);
   const [savedNotice, setSavedNotice] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   const loadFile = (file) => {
     setValidationError('');
@@ -68,31 +129,17 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
     setSavedNotice('');
 
     try {
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const str = String(reader.result || '');
-          const comma = str.indexOf(',');
-          resolve(comma >= 0 ? str.slice(comma + 1) : str);
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(selectedFile);
-      });
+      const { base64, mimeType } = await encodeImageForAnalysis(selectedFile);
 
-      const response = await fetch('/api/ai/analyze-image', {
+      const data = await safeFetchJson('/api/ai/analyze-image', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        timeoutMs: 65000,
+        body: {
           imageBase64: base64,
-          mimeType: selectedFile.type,
+          mimeType,
           fileName: selectedFile.name,
-        }),
+        },
       });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || 'Image analysis failed.');
-      }
       setResult(data);
     } catch (err) {
       setApiError(err.message || 'Unable to analyze painting image.');
@@ -103,14 +150,20 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
 
   const handleSaveRecord = async () => {
     if (!result?.analysis) return;
-    await onSaveAnalysis?.({
-      fileName: selectedFile?.name || 'uploaded-painting',
-      likelyStyle: result.analysis.likelyStyle,
-      likelyCategory: result.analysis.likelyCategory,
-      explanation: result.analysis.conciseExplanation,
-      similarArtworkIds: (result.similarArtworks || []).map((s) => s.artwork.id),
-    });
-    setSavedNotice('Analysis saved to your Collector Dashboard.');
+    setSavedNotice('');
+    setApiError('');
+    try {
+      await onSaveAnalysis?.({
+        fileName: selectedFile?.name || 'uploaded-painting',
+        likelyStyle: result.analysis.likelyStyle,
+        likelyCategory: result.analysis.likelyCategory,
+        explanation: result.analysis.conciseExplanation,
+        similarArtworkIds: (result.similarArtworks || []).map((s) => s.artwork.id),
+      });
+      setSavedNotice('Analysis saved to your Collector Dashboard.');
+    } catch (err) {
+      setApiError(err?.message || 'Unable to save analysis record.');
+    }
   };
 
   return (
@@ -139,10 +192,10 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
             }}
             onDragLeave={() => setDragActive(false)}
             onDrop={handleDrop}
-            className={`border border-dashed p-6 sm:p-8 text-center transition-colors ${
+            className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-colors ${
               dragActive
                 ? 'border-[#1E3A8A] bg-[#1E3A8A]/5'
-                : 'border-[#C7BFA9] bg-[#F3EFE7]/70'
+                : 'border-[#C7BFA9] bg-[#F3EFE7]/75'
             }`}
           >
             <input
@@ -169,14 +222,14 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-2.5 text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors cursor-pointer"
+                    className="px-5 py-2.5 rounded-xl text-xs font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors cursor-pointer"
                   >
                     Choose File
                   </button>
                   <button
                     type="button"
                     onClick={handleTestSample}
-                    className="px-4 py-2.5 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#EBE6DF] transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#EBE6DF] transition-colors cursor-pointer"
                   >
                     Load Sample Painting
                   </button>
@@ -184,11 +237,11 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="bg-[#141210] p-4 flex items-center justify-center">
+                <div className="rounded-xl bg-[#141210] p-4 flex items-center justify-center">
                   <img
                     src={previewUrl}
                     alt="Uploaded painting preview"
-                    className="max-h-72 w-auto object-contain"
+                    className="max-h-72 w-auto object-contain rounded"
                   />
                 </div>
                 <div className="flex items-center justify-between text-xs text-[#57534E]">
@@ -202,7 +255,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                     type="button"
                     onClick={runAnalysis}
                     disabled={analyzing}
-                    className="flex-1 px-5 py-3 text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 px-5 py-3 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     {analyzing ? (
                       <>
@@ -220,7 +273,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     disabled={analyzing}
-                    className="px-4 py-3 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#EBE6DF] transition-colors cursor-pointer"
+                    className="px-4 py-3 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#EBE6DF] transition-colors cursor-pointer"
                   >
                     Replace
                   </button>
@@ -230,17 +283,17 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
           </div>
 
           {validationError && (
-            <div className="border border-[#9A3412]/40 bg-[#9A3412]/5 p-4 text-xs text-[#9A3412] flex items-start gap-2.5" role="alert">
+            <div className="rounded-xl border border-[#9A3412]/40 bg-[#FEF2F2] p-4 text-xs text-[#9A3412] flex items-start gap-2.5" role="alert">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{validationError}</span>
             </div>
           )}
 
           {apiError && (
-            <div className="border border-[#9A3412]/40 bg-[#9A3412]/5 p-4 text-xs text-[#9A3412] flex items-start gap-2.5" role="alert">
+            <div className="rounded-xl border border-[#9A3412]/40 bg-[#FEF2F2] p-4 text-xs text-[#9A3412] flex items-start gap-2.5" role="alert">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <p className="font-medium">Analysis Unavailable</p>
+                <p className="font-semibold">Analysis Unavailable</p>
                 <p className="mt-0.5">{apiError}</p>
               </div>
             </div>

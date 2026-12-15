@@ -1,5 +1,15 @@
-import { useMemo, useState } from 'react';
-import { Heart, Search, SlidersHorizontal, Sparkles, X, ArrowRight, RotateCcw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  Heart,
+  ImagePlus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { ArtworkImage } from './ArtworkImage.jsx';
 import { CORE_CATEGORIES } from '../utils/catalogueEngine.js';
 
@@ -10,6 +20,8 @@ const EXAMPLE_QUERIES = [
   'Renaissance religious paintings',
   'Portraits with warm colors',
 ];
+
+const PAGE_BATCH_SIZE = 24;
 
 export function GalleryView({
   artworks,
@@ -30,6 +42,8 @@ export function GalleryView({
 }) {
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [heroIndex, setHeroIndex] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(PAGE_BATCH_SIZE);
+  const [poppedFavId, setPoppedFavId] = useState('');
 
   const heroWorks = useMemo(() => {
     const picks = ['art-001', 'art-027', 'art-049', 'art-068', 'art-091']
@@ -39,6 +53,27 @@ export function GalleryView({
   }, [artworks]);
 
   const activeHero = heroWorks[heroIndex % Math.max(1, heroWorks.length)];
+
+  // Reset pagination batch whenever filter criteria change
+  useEffect(() => {
+    setVisibleLimit(PAGE_BATCH_SIZE);
+  }, [
+    filters.query,
+    filters.category,
+    filters.style,
+    filters.artist,
+    filters.medium,
+    filters.colorFamily,
+    filters.sortBy,
+  ]);
+
+  const visibleArtworks = useMemo(
+    () => filteredArtworks.slice(0, visibleLimit),
+    [filteredArtworks, visibleLimit],
+  );
+
+  const hasMore = visibleArtworks.length < filteredArtworks.length;
+  const remainingCount = Math.max(0, filteredArtworks.length - visibleArtworks.length);
 
   const hasActiveFilters = Boolean(
     filters.query ||
@@ -54,117 +89,149 @@ export function GalleryView({
     onSearchSubmit(filters.query);
   };
 
+  const handleFavoriteClick = (artwork) => {
+    setPoppedFavId(artwork.id);
+    onToggleFavorite(artwork);
+    setTimeout(() => {
+      setPoppedFavId((cur) => (cur === artwork.id ? '' : cur));
+    }, 320);
+  };
+
   return (
-    <main className="max-w-[1400px] mx-auto px-4 sm:px-8 pt-8 pb-16">
+    <main className="max-w-[1400px] mx-auto px-4 sm:px-8 pt-6 sm:pt-8 pb-20">
       {/* Exhibition Marquee Hero */}
       {activeHero && (
         <section
           aria-label="Featured Exhibition"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch border-b border-[#E5DFD3] pb-12 mb-10"
+          className="rounded-3xl bg-gradient-to-br from-[#F6F1E7] via-[#FBF9F5] to-[#EFE6D5] border border-[#E5DFD3] p-5 sm:p-8 lg:p-10 mb-10 shadow-[0_14px_40px_-24px_rgba(28,25,23,0.18)]"
         >
-          <div className="lg:col-span-6 flex flex-col justify-between py-2">
-            <div>
-              <p className="font-mono-tabular text-xs uppercase tracking-[0.2em] text-[#78716C] mb-4">
-                Exhibition Catalogue · {artworks.length} Verified Public-Domain Works
-              </p>
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium leading-[1.05] text-[#1C1917] text-balance mb-5">
-                Curatorial discovery across six centuries of painting
-              </h1>
-              <p className="text-[15px] sm:text-base text-[#57534E] leading-relaxed max-w-xl mb-8">
-                Explore verified museum masterworks spanning Abstraction, Landscape, Floral Studies,
-                Still Life, Portraiture, and Sacred Art—paired with multimodal recognition and
-                grounded art-historical analysis.
-              </p>
-            </div>
-
-            <div className="space-y-6">
-              <div className="flex flex-wrap items-center gap-4">
-                <button
-                  type="button"
-                  onClick={() => onOpenArtwork(activeHero)}
-                  className="px-6 py-3 text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Inspect Featured Work</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('recognition')}
-                  className="px-5 py-3 text-sm font-medium border border-[#D6CEBE] text-[#1C1917] hover:bg-[#F3EFE7] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Upload Painting for AI Analysis
-                </button>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+            <div className="lg:col-span-6 flex flex-col justify-between py-1">
+              <div>
+                <p className="font-mono-tabular text-xs uppercase tracking-[0.2em] text-[#9A3412] mb-3">
+                  Exhibition Catalogue · {artworks.length} Public-Domain Masterworks
+                </p>
+                <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium leading-[1.04] text-[#1C1917] text-balance mb-4">
+                  Curatorial discovery across six centuries of painting
+                </h1>
+                <p className="text-[15px] sm:text-base text-[#44403C] leading-relaxed max-w-xl mb-7">
+                  Explore verified museum collections spanning Abstraction, Landscape, Floral
+                  Studies, Still Life, Portraiture, and Sacred Art—paired with visual recognition
+                  and grounded art-historical inquiry.
+                </p>
               </div>
 
-              {heroWorks.length > 1 && (
-                <div className="pt-4 border-t border-[#E5DFD3] flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <p className="text-xs text-[#78716C] truncate">
-                      Spotlight · {activeHero.accessionNumber}
-                    </p>
-                    <p className="font-display text-lg font-medium text-[#1C1917] truncate">
-                      {activeHero.title} — {activeHero.artist}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {heroWorks.map((hw, idx) => (
-                      <button
-                        key={hw.id}
-                        type="button"
-                        onClick={() => setHeroIndex(idx)}
-                        aria-label={`Show spotlight artwork ${idx + 1}: ${hw.title}`}
-                        className={`w-7 h-7 font-mono-tabular text-xs border transition-colors cursor-pointer ${
-                          idx === heroIndex % heroWorks.length
-                            ? 'bg-[#1C1917] text-[#FBF9F5] border-[#1C1917]'
-                            : 'bg-transparent text-[#57534E] border-[#D6CEBE] hover:border-[#1C1917]'
-                        }`}
-                      >
-                        {idx + 1}
-                      </button>
-                    ))}
-                  </div>
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onOpenArtwork(activeHero)}
+                    className="px-6 py-3 rounded-xl text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                  >
+                    <span>Inspect Featured Work</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('recognition')}
+                    className="px-5 py-3 rounded-xl text-sm font-medium border border-[#D6CEBE] bg-white/80 text-[#1C1917] hover:bg-white hover:border-[#1E3A8A] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ImagePlus className="w-4 h-4 text-[#1E3A8A]" aria-hidden="true" />
+                    <span>Upload Painting for AI Analysis</span>
+                  </button>
                 </div>
-              )}
-            </div>
-          </div>
 
-          <div className="lg:col-span-6">
-            <button
-              type="button"
-              onClick={() => onOpenArtwork(activeHero)}
-              aria-label={`Open details for ${activeHero.title} by ${activeHero.artist}`}
-              className="group flex flex-col justify-between w-full h-full min-h-[320px] lg:min-h-[430px] bg-[#141210] p-5 sm:p-6 text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
-            >
-              <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden">
-                <img
-                  src={activeHero.imagePath}
-                  alt={`${activeHero.title} by ${activeHero.artist}`}
-                  referrerPolicy="no-referrer"
-                  className="max-h-[350px] w-auto object-contain transition-transform duration-500 ease-gallery group-hover:scale-[1.02]"
-                />
+                {heroWorks.length > 1 && (
+                  <div className="pt-4 border-t border-[#DED5C5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-xs text-[#78716C] truncate">
+                        Spotlight · {activeHero.accessionNumber}
+                      </p>
+                      <p className="font-display text-lg font-semibold text-[#1C1917] truncate">
+                        {activeHero.title} — {activeHero.artist}
+                      </p>
+                      {activeHero.palette?.length > 0 && (
+                        <div className="flex items-center gap-1 pt-0.5" aria-label="Spotlight palette">
+                          {activeHero.palette.slice(0, 5).map((hex) => (
+                            <span
+                              key={hex}
+                              className="w-4 h-2 rounded-xs border border-black/10"
+                              style={{ backgroundColor: hex }}
+                              title={hex}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {heroWorks.map((hw, idx) => {
+                        const active = idx === heroIndex % heroWorks.length;
+                        return (
+                          <button
+                            key={hw.id}
+                            type="button"
+                            onClick={() => setHeroIndex(idx)}
+                            aria-label={`Show spotlight artwork ${idx + 1}: ${hw.title}`}
+                            aria-pressed={active}
+                            className={`w-8 h-8 rounded-lg font-mono-tabular text-xs border transition-all cursor-pointer ${
+                              active
+                                ? 'bg-[#1C1917] text-[#FBF9F5] border-[#1C1917] shadow-xs'
+                                : 'bg-white/75 text-[#57534E] border-[#D6CEBE] hover:border-[#1C1917] hover:text-[#1C1917]'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="pt-4 flex items-center justify-between text-xs text-[#D6CEBE] gap-4 shrink-0">
-                <span className="truncate">
-                  Fig. {(heroIndex % heroWorks.length) + 1} — {activeHero.title} ({activeHero.date})
-                </span>
-                <span className="font-mono-tabular shrink-0 text-[#A8A29E]">
-                  {activeHero.sourceName}
-                </span>
-              </div>
-            </button>
+            </div>
+
+            <div className="lg:col-span-6">
+              <button
+                type="button"
+                key={activeHero.id}
+                onClick={() => onOpenArtwork(activeHero)}
+                aria-label={`Open details for ${activeHero.title} by ${activeHero.artist}`}
+                className="group flex flex-col justify-between w-full h-full min-h-[300px] lg:min-h-[420px] rounded-2xl bg-gradient-to-br from-[#1C1917] via-[#24201C] to-[#141210] p-5 sm:p-7 text-left cursor-pointer shadow-[0_22px_48px_-18px_rgba(28,25,23,0.45)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] animate-fade-up"
+              >
+                <div className="flex-1 min-h-0 w-full flex items-center justify-center overflow-hidden rounded-xl bg-black/25 p-3">
+                  <img
+                    src={activeHero.imagePath}
+                    alt={`${activeHero.title} by ${activeHero.artist}`}
+                    referrerPolicy="no-referrer"
+                    className="max-h-[340px] w-auto object-contain transition-transform duration-500 ease-gallery group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="pt-4 flex items-center justify-between text-xs text-[#E7E5E4] gap-4 shrink-0">
+                  <span className="truncate">
+                    Fig. {(heroIndex % heroWorks.length) + 1} — {activeHero.title} ({activeHero.date})
+                  </span>
+                  <span className="font-mono-tabular shrink-0 text-[#A8A29E]">
+                    {activeHero.sourceName}
+                  </span>
+                </div>
+              </button>
+            </div>
           </div>
         </section>
       )}
 
       {/* Search & Natural-Language Discovery */}
       <section aria-label="Search and Filters" className="mb-10 space-y-5">
-        <form onSubmit={handleSearchFormSubmit} className="flex flex-col sm:flex-row gap-3">
+        <form
+          onSubmit={handleSearchFormSubmit}
+          className="flex flex-col sm:flex-row gap-2.5 p-2 rounded-2xl bg-white border border-[#D6CEBE] shadow-[0_8px_24px_-16px_rgba(28,25,23,0.16)]"
+        >
           <div className="relative flex-1">
             <label htmlFor="gallery-search-input" className="sr-only">
               Search paintings by title, artist, color, mood, or style
             </label>
             <Search
-              className="w-4 h-4 text-[#78716C] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-4 h-4 text-[#78716C] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -172,44 +239,50 @@ export function GalleryView({
               type="search"
               value={filters.query}
               onChange={(e) => onFilterChange('query', e.target.value)}
-              placeholder='Search by artist, medium, or expression (e.g. "Paintings with blue and gold")'
-              className="w-full pl-11 pr-10 py-3 bg-[#F3EFE7] border border-[#D6CEBE] text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none focus:border-[#1E3A8A] focus:bg-[#FBF9F5] transition-colors"
+              placeholder='Search by artist, pigment, or mood (e.g. "Paintings with blue and gold")'
+              className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-transparent text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
             />
             {filters.query && (
               <button
                 type="button"
                 onClick={() => onFilterChange('query', '')}
                 aria-label="Clear search text"
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-[#78716C] hover:text-[#1C1917] hover:bg-[#F3EFE7] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={searchLoading}
-            className="px-5 py-3 text-sm font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-            <span>{searchLoading ? 'Interpreting...' : 'Smart Search'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="submit"
+              disabled={searchLoading}
+              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-medium bg-gradient-to-r from-[#1E3A8A] to-[#2648A6] text-[#FBF9F5] hover:from-[#172554] hover:to-[#1E3A8A] disabled:opacity-60 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>{searchLoading ? 'Interpreting…' : 'Smart Search'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => setShowAdvancedFilters((p) => !p)}
-            aria-expanded={showAdvancedFilters}
-            className="px-4 py-3 text-sm font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#F3EFE7] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
-            <span>Refine Filters</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedFilters((p) => !p)}
+              aria-expanded={showAdvancedFilters}
+              className={`px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+                showAdvancedFilters
+                  ? 'border-[#1C1917] bg-[#1C1917] text-[#FBF9F5]'
+                  : 'border-[#D6CEBE] bg-[#F3EFE7]/75 text-[#1C1917] hover:bg-[#EBE6DF]'
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              <span>Refine Filters</span>
+            </button>
+          </div>
         </form>
 
         {/* Natural-language prompt suggestions */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#57534E]">
-          <span className="text-[#78716C]">Try asking:</span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-[#57534E] px-1">
+          <span className="text-[#78716C] font-medium">Try asking:</span>
           {EXAMPLE_QUERIES.map((example) => (
             <button
               key={example}
@@ -227,27 +300,31 @@ export function GalleryView({
 
         {/* Transparent search interpretation note */}
         {searchMeta && filters.query && (
-          <div className="border border-[#E5DFD3] bg-[#F3EFE7] px-4 py-3 text-xs text-[#44403C] flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-xl border border-[#D6CEBE] bg-[#F3EFE7] px-4 py-3 text-xs text-[#44403C] flex flex-wrap items-center justify-between gap-2 animate-fade-up">
             <div>
-              <span className="font-medium text-[#1C1917]">{searchMeta.method}: </span>
+              <span className="font-semibold text-[#1E3A8A]">{searchMeta.method}: </span>
               <span>{searchMeta.intent?.explanation}</span>
             </div>
             {searchMeta.aiWarning && (
-              <span className="text-[#9A3412]">{searchMeta.aiWarning}</span>
+              <span className="text-[#9A3412] font-medium">{searchMeta.aiWarning}</span>
             )}
           </div>
         )}
 
         {/* Category Filter Tabs */}
-        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E5DFD3]" role="tablist" aria-label="Artwork Categories">
+        <div
+          className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E5DFD3]"
+          role="tablist"
+          aria-label="Artwork Categories"
+        >
           <button
             type="button"
             role="tab"
             aria-selected={filters.category === 'All'}
             onClick={() => onFilterChange('category', 'All')}
-            className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               filters.category === 'All'
-                ? 'bg-[#1C1917] text-[#FBF9F5]'
+                ? 'bg-[#1C1917] text-[#FBF9F5] shadow-xs'
                 : 'bg-[#F3EFE7] text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE6DF]'
             }`}
           >
@@ -263,9 +340,9 @@ export function GalleryView({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onFilterChange('category', cat)}
-                className={`px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-medium transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-[#1C1917] text-[#FBF9F5]'
+                    ? 'bg-[#1E3A8A] text-[#FBF9F5] shadow-xs'
                     : 'bg-[#F3EFE7] text-[#57534E] hover:text-[#1C1917] hover:bg-[#EBE6DF]'
                 }`}
               >
@@ -277,7 +354,7 @@ export function GalleryView({
 
         {/* Multi-facet Filter Controls */}
         {showAdvancedFilters && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 p-5 bg-[#F3EFE7] border border-[#E5DFD3]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 p-5 rounded-2xl bg-[#F3EFE7]/90 border border-[#E5DFD3] animate-fade-up">
             <div>
               <label htmlFor="filter-style" className="block text-xs font-medium text-[#57534E] mb-1.5">
                 Art Movement / Style
@@ -286,7 +363,7 @@ export function GalleryView({
                 id="filter-style"
                 value={filters.style}
                 onChange={(e) => onFilterChange('style', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+                className="w-full px-3 py-2 rounded-xl text-sm bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="All">All movements</option>
                 {facets.styles.map((s) => (
@@ -305,7 +382,7 @@ export function GalleryView({
                 id="filter-artist"
                 value={filters.artist}
                 onChange={(e) => onFilterChange('artist', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+                className="w-full px-3 py-2 rounded-xl text-sm bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="All">All artists</option>
                 {facets.artists.map((a) => (
@@ -324,7 +401,7 @@ export function GalleryView({
                 id="filter-medium"
                 value={filters.medium}
                 onChange={(e) => onFilterChange('medium', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+                className="w-full px-3 py-2 rounded-xl text-sm bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="All">All supports</option>
                 {facets.supports.map((m) => (
@@ -343,7 +420,7 @@ export function GalleryView({
                 id="filter-color"
                 value={filters.colorFamily}
                 onChange={(e) => onFilterChange('colorFamily', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+                className="w-full px-3 py-2 rounded-xl text-sm bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="All">All color families</option>
                 {facets.colorFamilies.map((c) => (
@@ -362,7 +439,7 @@ export function GalleryView({
                 id="filter-sort"
                 value={filters.sortBy}
                 onChange={(e) => onFilterChange('sortBy', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FBF9F5] border border-[#D6CEBE] text-[#1C1917]"
+                className="w-full px-3 py-2 rounded-xl text-sm bg-white border border-[#D6CEBE] text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
               >
                 <option value="relevance">Curated / Relevance</option>
                 <option value="title">Title (A–Z)</option>
@@ -376,10 +453,11 @@ export function GalleryView({
         )}
 
         {/* Result Count & Quick Sort / Reset Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-[#57534E]">
+        <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-[#57534E] px-1">
           <p className="font-mono-tabular text-xs" data-testid="gallery-result-count">
-            Showing <span className="font-semibold text-[#1C1917]">{filteredArtworks.length}</span> of{' '}
-            <span>{artworks.length}</span> curated paintings
+            Showing <span className="font-semibold text-[#1C1917]">{visibleArtworks.length}</span> of{' '}
+            <span className="font-semibold text-[#1C1917]">{filteredArtworks.length}</span> matching
+            paintings{filteredArtworks.length !== artworks.length ? ` (${artworks.length} total)` : ''}
           </p>
 
           <div className="flex items-center gap-4">
@@ -392,7 +470,7 @@ export function GalleryView({
                   id="inline-sort"
                   value={filters.sortBy}
                   onChange={(e) => onFilterChange('sortBy', e.target.value)}
-                  className="text-xs bg-transparent border-b border-[#D6CEBE] py-1 text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
+                  className="text-xs bg-white border border-[#D6CEBE] rounded-lg px-2.5 py-1.5 text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
                 >
                   <option value="relevance">Curated / Relevance</option>
                   <option value="title">Title (A–Z)</option>
@@ -418,118 +496,172 @@ export function GalleryView({
         </div>
       </section>
 
-      {/* Loading / Error / Empty / Masonry Collection Grid */}
+      {/* Loading Skeletons */}
       {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-7" aria-busy="true">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" aria-busy="true">
           {Array.from({ length: 8 }).map((_, idx) => (
-            <div key={idx} className="space-y-3 animate-pulse">
-              <div className="bg-[#EBE6DF] h-72 w-full" />
-              <div className="h-4 bg-[#EBE6DF] w-3/4" />
-              <div className="h-3 bg-[#EBE6DF] w-1/2" />
+            <div key={idx} className="rounded-2xl border border-[#E5DFD3] bg-white p-3.5 space-y-3 animate-pulse">
+              <div className="rounded-xl bg-[#EBE6DF] h-64 w-full" />
+              <div className="h-4 rounded bg-[#EBE6DF] w-3/4" />
+              <div className="h-3 rounded bg-[#EBE6DF] w-1/2" />
             </div>
           ))}
         </div>
       )}
 
+      {/* Error State */}
       {!loading && error && (
-        <div className="border border-[#9A3412]/30 bg-[#F3EFE7] p-8 text-center">
-          <p className="font-display text-2xl text-[#1C1917] mb-2">Unable to load collection</p>
-          <p className="text-sm text-[#57534E] mb-4">{error}</p>
+        <div className="rounded-2xl border border-[#9A3412]/30 bg-[#FEF2F2] p-8 text-center space-y-3">
+          <p className="font-display text-2xl text-[#1C1917]">Unable to load collection</p>
+          <p className="text-sm text-[#9A3412] max-w-md mx-auto">{error}</p>
         </div>
       )}
 
+      {/* Empty State */}
       {!loading && !error && filteredArtworks.length === 0 && (
-        <div className="border border-[#E5DFD3] bg-[#F3EFE7]/60 p-12 text-center">
-          <p className="font-display text-3xl text-[#1C1917] mb-2">No paintings match those criteria</p>
-          <p className="text-sm text-[#57534E] max-w-md mx-auto mb-6">
+        <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/75 p-12 text-center space-y-3">
+          <p className="font-display text-3xl text-[#1C1917]">No paintings match those criteria</p>
+          <p className="text-sm text-[#57534E] max-w-md mx-auto pb-2">
             Try broadening your pigment filter, switching movements, or resetting to browse all{' '}
             {artworks.length} public-domain works.
           </p>
           <button
             type="button"
             onClick={onResetFilters}
-            className="px-5 py-2.5 text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors cursor-pointer"
+            className="px-5 py-2.5 rounded-xl text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors cursor-pointer"
           >
             Reset all filters
           </button>
         </div>
       )}
 
-      {!loading && !error && filteredArtworks.length > 0 && (
-        <section
-          aria-label="Painting Catalogue"
-          data-testid="gallery-grid"
-          className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-7 space-y-7"
-        >
-          {filteredArtworks.map((artwork) => {
-            const isFav = favoriteIds.has(artwork.id);
-            const ratio =
-              artwork.imageWidth && artwork.imageHeight
-                ? `${artwork.imageWidth} / ${artwork.imageHeight}`
-                : '4 / 3';
+      {/* Masonry Gallery Cards */}
+      {!loading && !error && visibleArtworks.length > 0 && (
+        <>
+          <section
+            aria-label="Painting Catalogue"
+            data-testid="gallery-grid"
+            className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-6 space-y-6"
+          >
+            {visibleArtworks.map((artwork, idx) => {
+              const isFav = favoriteIds.has(artwork.id);
+              const ratio =
+                artwork.imageWidth && artwork.imageHeight
+                  ? `${artwork.imageWidth} / ${artwork.imageHeight}`
+                  : '4 / 3';
+              const paletteColors = (artwork.palette || []).slice(0, 5);
 
-            return (
-              <article
-                key={artwork.id}
-                className="break-inside-avoid group relative border-b border-[#E5DFD3] pb-5"
+              return (
+                <article
+                  key={artwork.id}
+                  style={idx < 12 ? { animationDelay: `${Math.min(idx, 10) * 28}ms` } : undefined}
+                  className={`break-inside-avoid group relative rounded-2xl bg-white border border-[#E5DFD3] p-3.5 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_18px_36px_-14px_rgba(28,25,23,0.18)] hover:border-[#C7BFA9] art-card-defer ${
+                    idx < 12 ? 'animate-fade-up' : ''
+                  }`}
+                >
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => onOpenArtwork(artwork)}
+                      aria-label={`Inspect ${artwork.title} by ${artwork.artist}`}
+                      className="block w-full text-left cursor-pointer rounded-xl overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+                    >
+                      <ArtworkImage
+                        src={artwork.imagePath}
+                        alt={`${artwork.title} by ${artwork.artist}`}
+                        title={artwork.title}
+                        artist={artwork.artist}
+                        aspectRatio={ratio}
+                        eager={idx < 6}
+                        className="rounded-xl"
+                        imgClassName="group-hover:scale-[1.035]"
+                      />
+
+                      {/* Real Extracted Pigment Strip */}
+                      {paletteColors.length > 0 && (
+                        <div
+                          className="flex h-1.5 w-full overflow-hidden rounded-b-lg opacity-85 group-hover:opacity-100 transition-opacity"
+                          aria-hidden="true"
+                        >
+                          {paletteColors.map((hex) => (
+                            <span
+                              key={hex}
+                              className="flex-1 h-full"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleFavoriteClick(artwork)}
+                      aria-label={
+                        isFav
+                          ? `Remove ${artwork.title} from favorites`
+                          : `Save ${artwork.title} to favorites`
+                      }
+                      aria-pressed={isFav}
+                      className={`absolute top-2.5 right-2.5 w-9 h-9 rounded-xl flex items-center justify-center border transition-all duration-150 cursor-pointer shadow-xs ${
+                        poppedFavId === artwork.id ? 'animate-heart-pop' : ''
+                      } ${
+                        isFav
+                          ? 'bg-[#9A3412] text-[#FBF9F5] border-[#9A3412]'
+                          : 'bg-white/92 text-[#1C1917] border-[#D6CEBE] opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#1C1917] hover:text-[#FBF9F5]'
+                      }`}
+                    >
+                      <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <div className="pt-3.5 px-0.5 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => onOpenArtwork(artwork)}
+                      className="text-left block w-full cursor-pointer"
+                    >
+                      <h2 className="font-display text-xl font-semibold text-[#1C1917] leading-snug group-hover:text-[#1E3A8A] transition-colors">
+                        {artwork.title}
+                      </h2>
+                    </button>
+
+                    <p className="text-sm font-medium text-[#44403C]">{artwork.artist}</p>
+
+                    <p className="text-xs text-[#78716C] flex flex-wrap items-center gap-x-1.5 pt-0.5">
+                      <span>{artwork.category}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{artwork.style}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono-tabular">{artwork.date}</span>
+                    </p>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+
+          {/* Progressive Batch Controls */}
+          {hasMore && (
+            <div className="mt-12 pt-8 border-t border-[#E5DFD3] flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((n) => n + PAGE_BATCH_SIZE)}
+                className="px-6 py-3 rounded-xl text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center gap-2 cursor-pointer shadow-xs"
               >
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => onOpenArtwork(artwork)}
-                    aria-label={`Inspect ${artwork.title} by ${artwork.artist}`}
-                    className="block w-full text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A]"
-                  >
-                    <ArtworkImage
-                      src={artwork.imagePath}
-                      alt={`${artwork.title} by ${artwork.artist}`}
-                      title={artwork.title}
-                      artist={artwork.artist}
-                      aspectRatio={ratio}
-                      imgClassName="group-hover:scale-[1.03]"
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavorite(artwork)}
-                    aria-label={isFav ? `Remove ${artwork.title} from favorites` : `Save ${artwork.title} to favorites`}
-                    aria-pressed={isFav}
-                    className={`absolute top-3 right-3 w-9 h-9 flex items-center justify-center border transition-all duration-150 cursor-pointer ${
-                      isFav
-                        ? 'bg-[#9A3412] text-[#FBF9F5] border-[#9A3412]'
-                        : 'bg-[#FBF9F5]/90 text-[#1C1917] border-[#D6CEBE] opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#1C1917] hover:text-[#FBF9F5]'
-                    }`}
-                  >
-                    <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="pt-3.5 space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpenArtwork(artwork)}
-                    className="text-left block w-full cursor-pointer"
-                  >
-                    <h2 className="font-display text-xl font-medium text-[#1C1917] leading-snug group-hover:text-[#1E3A8A] transition-colors">
-                      {artwork.title}
-                    </h2>
-                  </button>
-
-                  <p className="text-sm text-[#44403C]">{artwork.artist}</p>
-
-                  <p className="text-xs text-[#78716C] flex flex-wrap items-center gap-x-1.5">
-                    <span>{artwork.category}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{artwork.style}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tabular">{artwork.date}</span>
-                  </p>
-                </div>
-              </article>
-            );
-          })}
-        </section>
+                <span>Load {Math.min(PAGE_BATCH_SIZE, remainingCount)} More Paintings</span>
+                <ChevronDown className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit(filteredArtworks.length)}
+                className="px-5 py-3 rounded-xl text-sm font-medium border border-[#D6CEBE] bg-white text-[#1C1917] hover:bg-[#F3EFE7] transition-colors cursor-pointer"
+              >
+                Show All {filteredArtworks.length}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </main>
   );

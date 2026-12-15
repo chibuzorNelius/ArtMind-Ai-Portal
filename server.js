@@ -1,34 +1,65 @@
 import 'dotenv/config';
 import express from 'express';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   CORE_CATEGORIES,
-  COLOR_FAMILIES,
   cosineSimilarity,
   extractFacets,
   filterAndSortArtworks,
   parseNaturalQuery,
   rankSimilarByMetadataAndPalette,
 } from './src/utils/catalogueEngine.js';
+import {
+  analyzeArtworkImage,
+  createCatalogueEmbeddings,
+  createTextEmbedding,
+  formatAiError,
+  generateAiRecommendations,
+  generateArtworkInsight,
+  generateAssistantReply,
+  getAiClient,
+  getAiConfig,
+  interpretSearchQuery,
+  streamAssistantReply,
+} from './server/aiProvider.js';
+import {
+  applySecurityHeaders,
+  computeCatalogueHash,
+  createRateLimiter,
+  validateImagePayload,
+} from './server/security.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const ARTWORKS_PATH = path.join(__dirname, 'src', 'data', 'artworks.json');
-const DATA_DIR = path.join(__dirname, 'data');
+
+function resolveWritableDataDir() {
+  const preferred = path.join(__dirname, 'data');
+  try {
+    fs.mkdirSync(preferred, { recursive: true });
+    fs.accessSync(preferred, fs.constants.W_OK);
+    return preferred;
+  } catch {
+    const fallback = path.join(os.tmpdir(), 'artmind-data');
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
+  }
+}
+
+const DATA_DIR = resolveWritableDataDir();
 const ANALYTICS_PATH = path.join(DATA_DIR, 'analytics.json');
 const INSIGHTS_CACHE_PATH = path.join(DATA_DIR, 'insights-cache.json');
 const EMBEDDINGS_CACHE_PATH = path.join(DATA_DIR, 'catalogue-embeddings.json');
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
-
 const artworks = JSON.parse(fs.readFileSync(ARTWORKS_PATH, 'utf8'));
 const artworksById = new Map(artworks.map((a) => [a.id, a]));
 const facets = extractFacets(artworks);
+const catalogueHash = computeCatalogueHash(artworks);
 
 function readJsonSafe(filePath, fallback) {
   try {
@@ -40,9 +71,15 @@ function readJsonSafe(filePath, fallback) {
 }
 
 function writeJsonSafe(filePath, data) {
-  const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
-  fs.renameSync(tmp, filePath);
+  try {
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
+    fs.renameSync(tmp, filePath);
+    return true;
+  } catch (err) {
+    console.warn(`Unable to persist ${path.basename(filePath)}: ${err.message}`);
+    return false;
+  }
 }
 
 function getInitialAnalytics() {
@@ -74,43 +111,87 @@ if (!fs.existsSync(ANALYTICS_PATH)) {
   writeJsonSafe(ANALYTICS_PATH, analyticsState);
 }
 
-let insightsCache = readJsonSafe(INSIGHTS_CACHE_PATH, {});
-let embeddingsCache = readJsonSafe(EMBEDDINGS_CACHE_PATH, null);
-
-function getAiClient() {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') return null;
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
+// Load caches and automatically invalidate incompatible non-Gemini entries
+const rawInsightsCache = readJsonSafe(INSIGHTS_CACHE_PATH, {});
+const insightsCache = {};
+for (const [id, entry] of Object.entries(rawInsightsCache || {})) {
+  if (entry && entry.provider === 'gemini') {
+    insightsCache[id] = entry;
+  }
+}
+if (Object.keys(rawInsightsCache || {}).length !== Object.keys(insightsCache).length) {
+  writeJsonSafe(INSIGHTS_CACHE_PATH, insightsCache);
 }
 
-function formatAiError(err) {
-  const msg = err?.message || String(err);
-  if (/API_KEY_INVALID|PERMISSION_DENIED|403|401/i.test(msg)) {
-    return {
-      status: 503,
-      code: 'GEMINI_KEY_ERROR',
-      message: 'Gemini API key is missing or invalid. Please check Settings > Secrets.',
-    };
+function isCompatibleEmbeddingsCache(cache) {
+  const { models } = getAiConfig();
+  return Boolean(
+    cache &&
+      cache.provider === 'gemini' &&
+      cache.model === models.embeddings &&
+      cache.catalogueHash === catalogueHash &&
+      Array.isArray(cache.vectors) &&
+      cache.vectors.length === artworks.length,
+  );
+}
+
+let embeddingsCache = readJsonSafe(EMBEDDINGS_CACHE_PATH, null);
+if (embeddingsCache && !isCompatibleEmbeddingsCache(embeddingsCache)) {
+  embeddingsCache = null;
+  try {
+    fs.unlinkSync(EMBEDDINGS_CACHE_PATH);
+  } catch {
+    // ignore cleanup errors
   }
-  if (/RESOURCE_EXHAUSTED|429|quota/i.test(msg)) {
-    return {
-      status: 429,
-      code: 'GEMINI_QUOTA_EXCEEDED',
-      message: 'Gemini API quota or rate limit exceeded. Please try again shortly.',
-    };
+}
+
+// Short-lived LRU cache (max 80 entries, 15 min TTL) for AI recommendations to avoid redundant Gemini calls
+const recommendationsCache = new Map();
+const REC_CACHE_TTL_MS = 15 * 60 * 1000;
+const recInFlight = new Map();
+
+// Short-lived LRU cache (max 150 entries, 30 min TTL) for natural-language search interpretation
+const searchInterpretCache = new Map();
+const SEARCH_CACHE_TTL_MS = 30 * 60 * 1000;
+const searchInFlight = new Map();
+
+// In-flight deduplication for artwork insights
+const insightInFlight = new Map();
+
+function getCachedSearchIntent(key) {
+  const hit = searchInterpretCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.createdAt > SEARCH_CACHE_TTL_MS) {
+    searchInterpretCache.delete(key);
+    return null;
   }
-  return {
-    status: 502,
-    code: 'GEMINI_UPSTREAM_ERROR',
-    message: 'Unable to complete Gemini AI request right now. Please retry.',
-  };
+  return hit.value;
+}
+
+function setCachedSearchIntent(key, value) {
+  if (searchInterpretCache.size >= 150) {
+    const oldestKey = searchInterpretCache.keys().next().value;
+    if (oldestKey !== undefined) searchInterpretCache.delete(oldestKey);
+  }
+  searchInterpretCache.set(key, { createdAt: Date.now(), value });
+}
+
+function getCachedRecommendation(key) {
+  const hit = recommendationsCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.createdAt > REC_CACHE_TTL_MS) {
+    recommendationsCache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function setCachedRecommendation(key, value) {
+  if (recommendationsCache.size >= 80) {
+    const oldestKey = recommendationsCache.keys().next().value;
+    if (oldestKey !== undefined) recommendationsCache.delete(oldestKey);
+  }
+  recommendationsCache.set(key, { createdAt: Date.now(), value });
 }
 
 function getPopularityMap() {
@@ -129,10 +210,14 @@ function recordAnalyticsEvent(event) {
   const allowed = new Set(['view', 'favorite', 'unfavorite', 'search', 'analyze', 'assistant', 'export']);
   if (!allowed.has(type)) return false;
 
+  if (artworkId && !artworksById.has(String(artworkId))) {
+    return false;
+  }
+
   const now = new Date().toISOString();
   analyticsState.lastUpdatedAt = now;
 
-  const art = artworkId ? artworksById.get(artworkId) : null;
+  const art = artworkId ? artworksById.get(String(artworkId)) : null;
 
   if (type === 'view') {
     analyticsState.totals.views += 1;
@@ -185,40 +270,24 @@ function recordAnalyticsEvent(event) {
 
 let embeddingsWarmingPromise = null;
 
-async function ensureCatalogueEmbeddings(ai) {
-  if (embeddingsCache && Array.isArray(embeddingsCache.vectors) && embeddingsCache.vectors.length === artworks.length) {
+async function ensureCatalogueEmbeddings() {
+  if (isCompatibleEmbeddingsCache(embeddingsCache)) {
     return embeddingsCache;
   }
+  if (!getAiClient()) return null;
   if (embeddingsWarmingPromise) return embeddingsWarmingPromise;
 
   embeddingsWarmingPromise = (async () => {
     try {
-      const vectors = new Array(artworks.length);
-      const batchSize = 10;
-      for (let i = 0; i < artworks.length; i += batchSize) {
-        const batch = artworks.slice(i, i + batchSize);
-        const results = await Promise.all(
-          batch.map((a) =>
-            ai.models.embedContent({
-              model: 'gemini-embedding-2',
-              contents: `${a.title} by ${a.artist} (${a.date}). Category: ${a.category}. Style: ${a.style}. Medium: ${a.medium}. Colors: ${(a.colorFamilies || []).join(', ')}. ${a.description}`,
-            }),
-          ),
-        );
-        results.forEach((res, offset) => {
-          vectors[i + offset] = res.embeddings?.[0]?.values || null;
-        });
-      }
-
-      if (vectors.every((v) => Array.isArray(v) && v.length > 0)) {
-        embeddingsCache = {
-          model: 'gemini-embedding-2',
-          createdAt: new Date().toISOString(),
-          vectors,
-        };
+      const nextCache = await createCatalogueEmbeddings(artworks, catalogueHash);
+      if (nextCache && isCompatibleEmbeddingsCache(nextCache)) {
+        embeddingsCache = nextCache;
         writeJsonSafe(EMBEDDINGS_CACHE_PATH, embeddingsCache);
         return embeddingsCache;
       }
+      return null;
+    } catch (err) {
+      console.warn('Unable to warm Gemini catalogue embeddings:', err?.message || 'unknown error');
       return null;
     } finally {
       embeddingsWarmingPromise = null;
@@ -229,19 +298,26 @@ async function ensureCatalogueEmbeddings(ai) {
 }
 
 const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', true);
+app.use(applySecurityHeaders);
 app.use(express.json({ limit: '10mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: IS_PROD ? '7d' : 0 }));
+
+// Rate limiters protecting AI billing and analytics storage
+const aiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 25, name: 'ai' });
+const searchLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 40, name: 'search' });
+const analyticsLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 90, name: 'analytics' });
 
 app.get('/api/health', (_req, res) => {
-  const aiConfigured = Boolean(getAiClient());
+  const aiConfig = getAiConfig();
   res.json({
     ok: true,
     artworkCount: artworks.length,
-    aiConfigured,
-    models: {
-      visionAndChat: 'gemini-4-hydrogen',
-      embeddings: 'gemini-embedding-2',
-    },
+    provider: aiConfig.provider,
+    aiConfigured: aiConfig.configured,
+    embeddingsReady: isCompatibleEmbeddingsCache(embeddingsCache),
+    models: aiConfig.models,
   });
 });
 
@@ -251,6 +327,7 @@ app.get('/api/artworks', (_req, res) => {
     facets,
     popularity: getPopularityMap(),
     total: artworks.length,
+    aiConfigured: getAiConfig().configured,
   });
 });
 
@@ -262,14 +339,14 @@ app.get('/api/artworks/:id', (req, res) => {
   const related = (art.relatedIds || [])
     .map((id) => artworksById.get(id))
     .filter(Boolean);
-  res.json({
+  return res.json({
     artwork: art,
     related,
     cachedInsight: insightsCache[art.id] || null,
   });
 });
 
-app.post('/api/search/interpret', async (req, res) => {
+app.post('/api/search/interpret', searchLimiter, async (req, res) => {
   const query = String(req.body?.query || '').trim();
   if (!query) {
     return res.status(400).json({ error: 'Query cannot be empty.' });
@@ -279,54 +356,55 @@ app.post('/api/search/interpret', async (req, res) => {
   }
 
   const deterministic = parseNaturalQuery(query);
-  const ai = getAiClient();
-
-  if (!ai) {
+  if (!getAiClient()) {
     const matches = filterAndSortArtworks(artworks, { query }, getPopularityMap());
     return res.json({
       aiInterpreted: false,
+      provider: 'deterministic',
       method: 'Deterministic lexical and structured synonym parser',
       intent: {
         categories: deterministic.inferredCategories,
         styles: deterministic.inferredStyles,
         colors: deterministic.inferredColors,
         keywords: deterministic.keywords,
-        explanation: 'Matched against artwork titles, artists, styles, mediums, descriptions, and extracted color families.',
+        explanation:
+          'Gemini is not configured; matched locally against titles, artists, styles, mediums, descriptions, and color families.',
       },
       results: matches,
     });
   }
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: `Interpret this art museum search query into structured filter signals.\nQuery: "${query}"\nAllowed categories: ${CORE_CATEGORIES.join(', ')}.\nAllowed color families: ${COLOR_FAMILIES.join(', ')}.\nReturn only relevant matches and concise descriptive keywords.`,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction: 'You parse art discovery queries into structured museum filter intents. Never invent filters unrelated to the query.',
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            categories: { type: Type.ARRAY, items: { type: Type.STRING } },
-            styles: { type: Type.ARRAY, items: { type: Type.STRING } },
-            colors: { type: Type.ARRAY, items: { type: Type.STRING } },
-            keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-            minYear: { type: Type.INTEGER },
-            maxYear: { type: Type.INTEGER },
-            explanation: { type: Type.STRING },
-          },
-          required: ['categories', 'styles', 'colors', 'keywords', 'explanation'],
-        },
-      },
-    });
-
-    const parsedIntent = JSON.parse((response.text || '{}').trim());
-    const matches = filterAndSortArtworks(artworks, { query }, getPopularityMap(), parsedIntent);
+  const cacheKey = query.toLowerCase();
+  const cached = getCachedSearchIntent(cacheKey);
+  if (cached) {
+    const matches = filterAndSortArtworks(artworks, { query }, getPopularityMap(), cached.intent);
     return res.json({
       aiInterpreted: true,
-      method: 'Gemini natural-language query interpretation + structured museum ranking',
-      intent: parsedIntent,
+      provider: 'gemini',
+      model: cached.model,
+      cached: true,
+      method: `Gemini (${cached.model}) natural-language query interpretation + structured museum ranking`,
+      intent: cached.intent,
+      results: matches,
+    });
+  }
+
+  try {
+    let pending = searchInFlight.get(cacheKey);
+    if (!pending) {
+      pending = interpretSearchQuery(query).finally(() => searchInFlight.delete(cacheKey));
+      searchInFlight.set(cacheKey, pending);
+    }
+    const { intent, model } = await pending;
+    setCachedSearchIntent(cacheKey, { intent, model });
+    const matches = filterAndSortArtworks(artworks, { query }, getPopularityMap(), intent);
+    return res.json({
+      aiInterpreted: true,
+      provider: 'gemini',
+      model,
+      cached: false,
+      method: `Gemini (${model}) natural-language query interpretation + structured museum ranking`,
+      intent,
       results: matches,
     });
   } catch (err) {
@@ -334,6 +412,7 @@ app.post('/api/search/interpret', async (req, res) => {
     const formatted = formatAiError(err);
     return res.json({
       aiInterpreted: false,
+      provider: 'deterministic',
       aiWarning: formatted.message,
       method: 'Fallback lexical and structured synonym parser',
       intent: {
@@ -341,151 +420,49 @@ app.post('/api/search/interpret', async (req, res) => {
         styles: deterministic.inferredStyles,
         colors: deterministic.inferredColors,
         keywords: deterministic.keywords,
-        explanation: 'AI query interpreter unavailable; used deterministic catalogue matching.',
+        explanation: 'Gemini query interpreter temporarily unavailable; used deterministic catalogue matching.',
       },
       results: matches,
     });
   }
 });
 
-app.post('/api/ai/analyze-image', async (req, res) => {
+app.post('/api/ai/analyze-image', aiLimiter, async (req, res) => {
   const { imageBase64, mimeType, fileName } = req.body || {};
 
-  const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-  if (!mimeType || !allowedMimes.has(mimeType)) {
-    return res.status(400).json({ error: 'Unsupported image format. Please upload a JPEG, PNG, or WebP painting image.' });
-  }
-  if (!imageBase64 || typeof imageBase64 !== 'string') {
-    return res.status(400).json({ error: 'Missing image data.' });
+  const validation = validateImagePayload({ imageBase64, mimeType });
+  if (!validation.ok) {
+    return res.status(validation.status).json({ error: validation.error });
   }
 
-  const approxBytes = Math.ceil((imageBase64.length * 3) / 4);
-  if (approxBytes > 6 * 1024 * 1024) {
-    return res.status(400).json({ error: 'Image exceeds the 6 MB upload limit.' });
-  }
-
-  const ai = getAiClient();
-  if (!ai) {
+  if (!getAiClient()) {
     return res.status(503).json({
-      error: 'Gemini AI vision service is not configured on this server. Set GEMINI_API_KEY in Secrets to run image recognition.',
+      code: 'GEMINI_KEY_ERROR',
+      error:
+        'Gemini vision service is not configured on this server. Set GEMINI_API_KEY in .env to run image recognition.',
     });
   }
 
   try {
-    const prompt = `Analyze this uploaded artwork image honestly as an art-historical visual classifier.
-Identify:
-1. likelyStyle: the closest art movement or stylistic tradition (with an honest caveat if uncertain).
-2. styleConfidence: an approximate model-estimated likelihood label and score between 0 and 1 (never claim 100% certainty; note that this is an AI visual estimate, not provenance verification).
-3. likelyCategory: choose the closest match among (${CORE_CATEGORIES.join(', ')}).
-4. subjectMatter: concise description of depicted subject or abstract composition.
-5. dominantColors: 4 to 5 hex colors and descriptive pigment names visible in the work.
-6. visualCharacteristics: 3 to 5 concise observations on brushwork, lighting, composition, and surface feel.
-7. conciseExplanation: 2-3 clear sentences explaining why the visual evidence suggests this style and category.
-8. searchKeywords: 5 to 8 keywords for matching similar catalogue paintings.`;
-
-    const visionResponse = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: {
-        parts: [
-          {
-            inlineData: {
-              mimeType,
-              data: imageBase64,
-            },
-          },
-          { text: prompt },
-        ],
-      },
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            likelyStyle: { type: Type.STRING },
-            styleConfidence: {
-              type: Type.OBJECT,
-              properties: {
-                score: { type: Type.NUMBER },
-                label: { type: Type.STRING },
-                caveat: { type: Type.STRING },
-              },
-              required: ['score', 'label', 'caveat'],
-            },
-            likelyCategory: { type: Type.STRING },
-            subjectMatter: { type: Type.STRING },
-            dominantColors: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  hex: { type: Type.STRING },
-                  name: { type: Type.STRING },
-                },
-                required: ['hex', 'name'],
-              },
-            },
-            visualCharacteristics: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-            conciseExplanation: { type: Type.STRING },
-            searchKeywords: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-          required: [
-            'likelyStyle',
-            'styleConfidence',
-            'likelyCategory',
-            'subjectMatter',
-            'dominantColors',
-            'visualCharacteristics',
-            'conciseExplanation',
-            'searchKeywords',
-          ],
-        },
-      },
+    const { model, analysis } = await analyzeArtworkImage({
+      imageBase64: validation.cleanBase64,
+      mimeType,
     });
 
-    const analysis = JSON.parse((visionResponse.text || '{}').trim());
-    if (Array.isArray(analysis.dominantColors)) {
-      analysis.dominantColors = analysis.dominantColors.map((c) => ({
-        ...c,
-        hex: String(c.hex || '#78716C').startsWith('#') ? String(c.hex).toUpperCase() : `#${String(c.hex).toUpperCase()}`,
-      }));
-    }
-
-    // Similarity retrieval: combine gemini-embedding-2 (multimodal image+text) + palette & metadata similarity
+    // Similarity retrieval: combine Gemini text embeddings (from visual analysis) + RGB palette & metadata similarity
     let similarResults = [];
     let retrievalMethod = 'Catalogue metadata & RGB palette similarity';
 
     try {
-      const catEmb = embeddingsCache && Array.isArray(embeddingsCache.vectors) && embeddingsCache.vectors.length === artworks.length
+      const catEmb = isCompatibleEmbeddingsCache(embeddingsCache)
         ? embeddingsCache
-        : null;
+        : await ensureCatalogueEmbeddings();
+
       if (catEmb) {
-        const [textEmbRes, imgEmbRes] = await Promise.all([
-          ai.models.embedContent({
-            model: 'gemini-embedding-2',
-            contents: `${analysis.likelyStyle} ${analysis.likelyCategory}. ${analysis.subjectMatter}. ${(analysis.visualCharacteristics || []).join(' ')}`,
-          }),
-          ai.models.embedContent({
-            model: 'gemini-embedding-2',
-            contents: {
-              inlineData: {
-                mimeType,
-                data: imageBase64,
-              },
-            },
-          }),
-        ]);
+        const embeddingText = `${analysis.likelyStyle}. ${analysis.likelyCategory}. ${analysis.subjectMatter}. ${(analysis.visualCharacteristics || []).join(' ')} ${(analysis.searchKeywords || []).join(', ')}`;
+        const queryVec = await createTextEmbedding(embeddingText);
 
-        const textVec = textEmbRes.embeddings?.[0]?.values;
-        const imgVec = imgEmbRes.embeddings?.[0]?.values;
-
-        if (textVec && imgVec) {
+        if (queryVec) {
           const dominantHexes = (analysis.dominantColors || []).map((c) => c.hex);
           const metaRanked = new Map(
             rankSimilarByMetadataAndPalette(
@@ -503,7 +480,7 @@ Identify:
           similarResults = artworks
             .map((art, idx) => {
               const vec = catEmb.vectors[idx];
-              const embSim = (cosineSimilarity(imgVec, vec) + cosineSimilarity(textVec, vec)) / 2;
+              const embSim = Math.max(0, cosineSimilarity(queryVec, vec));
               const metaScore = metaRanked.get(art.id) || 0;
               const combined = embSim * 0.65 + metaScore * 0.35;
               return {
@@ -515,7 +492,7 @@ Identify:
             .sort((a, b) => b.similarityScore - a.similarityScore)
             .slice(0, 6);
 
-          retrievalMethod = 'Multimodal Gemini embeddings (gemini-embedding-2) + RGB palette & metadata ranking';
+          retrievalMethod = `Gemini semantic embeddings (${catEmb.model}) + RGB palette & metadata ranking`;
         }
       }
     } catch {
@@ -540,13 +517,18 @@ Identify:
       }));
     }
 
+    const safeFileName = String(fileName || 'uploaded-image')
+      .replace(/[^\w.\- ]+/g, '_')
+      .slice(0, 80);
+
     recordAnalyticsEvent({
       type: 'analyze',
-      detail: `${fileName || 'uploaded-image'} (${analysis.likelyStyle})`,
+      detail: `${safeFileName} (${analysis.likelyStyle})`,
     });
 
     return res.json({
-      model: 'gemini-4-hydrogen',
+      provider: 'gemini',
+      model,
       retrievalMethod,
       analysis,
       similarArtworks: similarResults,
@@ -557,7 +539,7 @@ Identify:
   }
 });
 
-app.post('/api/ai/artwork-insight', async (req, res) => {
+app.post('/api/ai/artwork-insight', aiLimiter, async (req, res) => {
   const artworkId = String(req.body?.artworkId || '').trim();
   const art = artworksById.get(artworkId);
   if (!art) {
@@ -568,61 +550,22 @@ app.post('/api/ai/artwork-insight', async (req, res) => {
     return res.json({ cached: true, insight: insightsCache[art.id] });
   }
 
-  const ai = getAiClient();
-  if (!ai) {
+  if (!getAiClient()) {
     return res.status(503).json({
-      error: 'Gemini AI service is not configured on this server.',
+      code: 'GEMINI_KEY_ERROR',
+      error: 'Gemini service is not configured on this server. Set GEMINI_API_KEY in .env.',
     });
   }
 
   try {
-    const prompt = `Provide an insightful, concise curatorial interpretation for this verified museum painting.
-Verified museum record:
-- Title: ${art.title}
-- Artist: ${art.artist} (${art.artistBio || 'biography not supplied'})
-- Date: ${art.date}
-- Category: ${art.category}
-- Style: ${art.style}
-- Medium: ${art.medium}
-- Dimensions: ${art.dimensions}
-- Source Museum: ${art.sourceName} (${art.accessionNumber})
-- Description from archive: ${art.description}
-
-Rules:
-- Do NOT invent biographical dates, provenance owners, or archival facts not listed above or well-established in art history for this exact work.
-- Clearly frame visual reading and thematic discussion as AI curatorial interpretation.`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            visualReading: { type: Type.STRING },
-            techniqueAndLight: { type: Type.STRING },
-            artHistoricalSignificance: { type: Type.STRING },
-            viewingPrompts: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-          required: ['visualReading', 'techniqueAndLight', 'artHistoricalSignificance', 'viewingPrompts'],
-        },
-      },
-    });
-
-    const insight = {
-      ...JSON.parse((response.text || '{}').trim()),
-      generatedAt: new Date().toISOString(),
-      model: 'gemini-4-hydrogen',
-      disclaimer: 'AI curatorial commentary generated from verified museum record. Historical facts remain anchored to the source archive.',
-    };
-
+    let pending = insightInFlight.get(art.id);
+    if (!pending) {
+      pending = generateArtworkInsight(art).finally(() => insightInFlight.delete(art.id));
+      insightInFlight.set(art.id, pending);
+    }
+    const insight = await pending;
     insightsCache[art.id] = insight;
     writeJsonSafe(INSIGHTS_CACHE_PATH, insightsCache);
-
     return res.json({ cached: false, insight });
   } catch (err) {
     const formatted = formatAiError(err);
@@ -630,7 +573,23 @@ Rules:
   }
 });
 
-app.post('/api/ai/assistant', async (req, res) => {
+function buildAssistantContext(cleanMsg, contextArtworkIds = []) {
+  const explicitWorks = (Array.isArray(contextArtworkIds) ? contextArtworkIds : [])
+    .slice(0, 3)
+    .map((id) => artworksById.get(id))
+    .filter(Boolean);
+
+  const retrievedWorks = filterAndSortArtworks(artworks, { query: cleanMsg }, getPopularityMap()).slice(0, 5);
+
+  const contextMap = new Map();
+  for (const w of [...explicitWorks, ...retrievedWorks]) {
+    contextMap.set(w.id, w);
+  }
+  const groundedWorks = Array.from(contextMap.values()).slice(0, 6);
+  return { explicitWorks, groundedWorks };
+}
+
+app.post('/api/ai/assistant/stream', aiLimiter, async (req, res) => {
   const { message, history = [], contextArtworkIds = [] } = req.body || {};
   const cleanMsg = String(message || '').trim();
   if (!cleanMsg) {
@@ -640,70 +599,99 @@ app.post('/api/ai/assistant', async (req, res) => {
     return res.status(400).json({ error: 'Message is too long (max 1500 characters).' });
   }
 
-  const ai = getAiClient();
-  if (!ai) {
+  if (!getAiClient()) {
     return res.status(503).json({
-      error: 'Gemini AI assistant is not configured on this server. Configure GEMINI_API_KEY in Secrets to enable chat.',
+      code: 'GEMINI_KEY_ERROR',
+      error: 'Gemini assistant is not configured on this server. Set GEMINI_API_KEY in .env to enable chat.',
+    });
+  }
+
+  const { explicitWorks, groundedWorks } = buildAssistantContext(cleanMsg, contextArtworkIds);
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const abortController = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  });
+
+  const sendEvent = (payload) => {
+    if (res.writableEnded || abortController.signal.aborted) return;
+    res.write(`data: ${JSON.stringify(payload)}\n\n`);
+  };
+
+  try {
+    const { model, referencedArtworkIds } = await streamAssistantReply({
+      message: cleanMsg,
+      history,
+      groundedWorks,
+      signal: abortController.signal,
+      onDelta: (text) => sendEvent({ type: 'delta', text }),
+    });
+
+    if (abortController.signal.aborted) {
+      if (!res.writableEnded) res.end();
+      return;
+    }
+
+    const validIds = referencedArtworkIds.filter((id) => artworksById.has(id)).slice(0, 4);
+    recordAnalyticsEvent({
+      type: 'assistant',
+      artworkId: explicitWorks[0]?.id || null,
+      detail: cleanMsg.slice(0, 80),
+    });
+
+    sendEvent({
+      type: 'done',
+      provider: 'gemini',
+      model,
+      referencedArtworks: validIds.map((id) => artworksById.get(id)),
+      groundedCount: groundedWorks.length,
+    });
+  } catch (err) {
+    const formatted = formatAiError(err);
+    sendEvent({ type: 'error', error: formatted.message, code: formatted.code });
+  } finally {
+    if (!res.writableEnded) {
+      res.end();
+    }
+  }
+});
+
+app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
+  const { message, history = [], contextArtworkIds = [] } = req.body || {};
+  const cleanMsg = String(message || '').trim();
+  if (!cleanMsg) {
+    return res.status(400).json({ error: 'Message cannot be empty.' });
+  }
+  if (cleanMsg.length > 1500) {
+    return res.status(400).json({ error: 'Message is too long (max 1500 characters).' });
+  }
+
+  if (!getAiClient()) {
+    return res.status(503).json({
+      code: 'GEMINI_KEY_ERROR',
+      error: 'Gemini assistant is not configured on this server. Set GEMINI_API_KEY in .env to enable chat.',
     });
   }
 
   // Retrieve relevant artworks from the 100-work catalogue for grounded RAG
-  const explicitWorks = (Array.isArray(contextArtworkIds) ? contextArtworkIds : [])
-    .slice(0, 3)
-    .map((id) => artworksById.get(id))
-    .filter(Boolean);
-
-  const retrievedWorks = filterAndSortArtworks(artworks, { query: cleanMsg }, getPopularityMap()).slice(0, 6);
-
-  const contextMap = new Map();
-  for (const w of [...explicitWorks, ...retrievedWorks]) {
-    contextMap.set(w.id, w);
-  }
-  const groundedWorks = Array.from(contextMap.values()).slice(0, 8);
-
-  const catalogueContext = groundedWorks
-    .map(
-      (w) =>
-        `[${w.id}] "${w.title}" by ${w.artist} (${w.date}) | Category: ${w.category} | Style: ${w.style} | Medium: ${w.medium} | Museum: ${w.sourceName} (${w.accessionNumber}) | Summary: ${w.description.slice(0, 220)}`,
-    )
-    .join('\n');
-
-  const conversationSnippet = (Array.isArray(history) ? history : [])
-    .slice(-6)
-    .map((m) => `${m.role === 'user' ? 'Visitor' : 'Curator'}: ${String(m.text || '').slice(0, 500)}`)
-    .join('\n');
+  const { explicitWorks, groundedWorks } = buildAssistantContext(cleanMsg, contextArtworkIds);
 
   try {
-    const prompt = `${conversationSnippet ? `Recent conversation:\n${conversationSnippet}\n\n` : ''}Retrieved ArtMind Catalogue Records:\n${catalogueContext || 'No direct catalogue keyword match; answer general art history accurately and suggest relevant ArtMind categories.'}\n\nVisitor question: ${cleanMsg}`;
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        systemInstruction: `You are the ArtMind AI Curator Assistant inside a digital art museum with 100 verified public-domain paintings across 6 categories (${CORE_CATEGORIES.join(', ')}).
-Rules:
-1. Ground references to ArtMind artworks ONLY in the Retrieved ArtMind Catalogue Records provided in the prompt. Never fabricate accession numbers, museum holdings, or unretrieved catalogue entries.
-2. Clearly distinguish verified museum metadata (dates, medium, museum, dimensions) from AI art-historical interpretation.
-3. If comparing two paintings, organize your comparison clearly across composition, brushwork/medium, color palette, and period context.
-4. Return structured JSON with "reply" (clear editorial prose, no raw HTML) and "referencedArtworkIds" (array of matching IDs from the Retrieved ArtMind Catalogue Records you mention or recommend, up to 4).`,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            reply: { type: Type.STRING },
-            referencedArtworkIds: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-            },
-          },
-          required: ['reply', 'referencedArtworkIds'],
-        },
-      },
+    const { model, reply, referencedArtworkIds } = await generateAssistantReply({
+      message: cleanMsg,
+      history,
+      groundedWorks,
     });
 
-    const parsed = JSON.parse((response.text || '{}').trim());
-    const validIds = (parsed.referencedArtworkIds || []).filter((id) => artworksById.has(id)).slice(0, 4);
+    const validIds = referencedArtworkIds.filter((id) => artworksById.has(id)).slice(0, 4);
 
     recordAnalyticsEvent({
       type: 'assistant',
@@ -712,10 +700,74 @@ Rules:
     });
 
     return res.json({
-      reply: parsed.reply || 'I could not generate a response for that question.',
+      provider: 'gemini',
+      model,
+      reply,
       referencedArtworks: validIds.map((id) => artworksById.get(id)),
       groundedCount: groundedWorks.length,
     });
+  } catch (err) {
+    const formatted = formatAiError(err);
+    return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
+  }
+});
+
+app.post('/api/ai/recommendations', aiLimiter, async (req, res) => {
+  const favoriteIds = (Array.isArray(req.body?.favoriteIds) ? req.body.favoriteIds : [])
+    .map((id) => String(id).trim())
+    .filter((id) => artworksById.has(id))
+    .slice(0, 20);
+  const viewedIds = (Array.isArray(req.body?.viewedIds) ? req.body.viewedIds : [])
+    .map((id) => String(id).trim())
+    .filter((id) => artworksById.has(id))
+    .slice(0, 20);
+  const searchQueries = (Array.isArray(req.body?.searchQueries) ? req.body.searchQueries : [])
+    .map((q) => String(q).trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 10);
+  const limit = Math.max(1, Math.min(8, Number(req.body?.limit) || 6));
+
+  if (!favoriteIds.length && !viewedIds.length && !searchQueries.length) {
+    return res.status(400).json({ error: 'At least one user preference signal is required.' });
+  }
+
+  if (!getAiClient()) {
+    return res.status(503).json({
+      code: 'GEMINI_KEY_ERROR',
+      error: 'Gemini recommendations are unavailable without GEMINI_API_KEY.',
+    });
+  }
+
+  const cacheKey = JSON.stringify({ favoriteIds, viewedIds, searchQueries, limit });
+  const cached = getCachedRecommendation(cacheKey);
+  if (cached) {
+    return res.json({ ...cached, cached: true });
+  }
+
+  try {
+    let pending = recInFlight.get(cacheKey);
+    if (!pending) {
+      pending = generateAiRecommendations({
+        artworks,
+        artworksById,
+        favoriteIds,
+        viewedIds,
+        searchQueries,
+        limit,
+      }).finally(() => recInFlight.delete(cacheKey));
+      recInFlight.set(cacheKey, pending);
+    }
+    const result = await pending;
+    const payload = {
+      provider: 'gemini',
+      model: result.model,
+      recommendations: result.recommendations,
+      cached: false,
+    };
+    if (result.recommendations.length) {
+      setCachedRecommendation(cacheKey, payload);
+    }
+    return res.json(payload);
   } catch (err) {
     const formatted = formatAiError(err);
     return res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
@@ -749,15 +801,38 @@ app.get('/api/analytics', (_req, res) => {
   });
 });
 
-app.post('/api/analytics/event', (req, res) => {
+app.post('/api/analytics/event', analyticsLimiter, (req, res) => {
   const ok = recordAnalyticsEvent(req.body);
   if (!ok) {
-    return res.status(400).json({ error: 'Invalid analytics event type.' });
+    return res.status(400).json({ error: 'Invalid analytics event payload.' });
   }
   return res.json({ ok: true, totals: analyticsState.totals });
 });
 
+// Handle malformed JSON or oversized upload payloads cleanly
+app.use((err, _req, res, next) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload exceeds the maximum allowed size.' });
+  }
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ error: 'Malformed JSON request body.' });
+  }
+  return next(err);
+});
+
 async function startServer() {
+  const aiConfig = getAiConfig();
+  if (!aiConfig.configured) {
+    console.warn(
+      '[ArtMind] GEMINI_API_KEY is not configured or still set to placeholder. AI endpoints will return 503 and search will use local matching until GEMINI_API_KEY is set.',
+    );
+  }
+
+  // Ensure unmatched /api/* routes return JSON 404 rather than SPA HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -767,22 +842,34 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
+    const indexFile = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexFile)) {
+      throw new Error('Production build missing (dist/index.html). Run "npm run build" before starting in production.');
+    }
+    app.use(express.static(distDir, { maxAge: '1d' }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(indexFile);
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ArtMind AI Portal server listening on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'})`);
-    const ai = getAiClient();
-    if (ai && !embeddingsCache) {
-      ensureCatalogueEmbeddings(ai).catch(() => {});
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(
+      `ArtMind AI Portal server listening on http://localhost:${PORT} (${IS_PROD ? 'production' : 'development'} | Gemini configured: ${aiConfig.configured} | dataDir: ${DATA_DIR})`,
+    );
+    if (aiConfig.configured && !isCompatibleEmbeddingsCache(embeddingsCache)) {
+      ensureCatalogueEmbeddings().catch(() => {});
     }
   });
+
+  const shutdown = (signal) => {
+    console.log(`\nReceived ${signal}, shutting down ArtMind server cleanly...`);
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+  console.error('Failed to start server:', err?.message || err);
   process.exit(1);
 });
