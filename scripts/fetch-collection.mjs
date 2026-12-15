@@ -362,7 +362,7 @@ async function run() {
           verificationStatus: 'Verified Museum Open Access',
           relatedIds: [],
         });
-        console.log(`[${curated.length}/100] (${plan.category}) ${candidate.title} — ${candidate.artist} [${width}x${height}]`);
+        console.log(`[${curated.length}] (${plan.category}) ${candidate.title} — ${candidate.artist} [${width}x${height}]`);
       } catch (err) {
         if (fs.existsSync(localPath)) fs.unlinkSync(localPath);
       }

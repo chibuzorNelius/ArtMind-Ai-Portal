@@ -40,18 +40,23 @@ export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 
 export function handleFirestoreError(error, operationType, path) {
-  const errInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid || null,
-      emailVerified: auth.currentUser?.emailVerified ?? null,
-      isAnonymous: auth.currentUser?.isAnonymous ?? null,
-    },
-    operationType,
-    path,
-  };
-  console.error('Firestore Error:', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  const code = String(error?.code || '').toLowerCase();
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  console.error('Firestore Error:', { operationType, path, code: code || 'unknown', message: rawMessage });
+
+  if (code.includes('permission-denied')) {
+    throw new Error('Cloud sync permission was denied. Verify your Google account email and security rules.');
+  }
+  if (code.includes('unauthenticated')) {
+    throw new Error('Please sign in again to sync with cloud storage.');
+  }
+  if (code.includes('unavailable') || rawMessage.includes('offline')) {
+    throw new Error('Cloud storage is temporarily unreachable. Your session remains available locally.');
+  }
+  if (code.includes('resource-exhausted')) {
+    throw new Error('Cloud storage quota is temporarily busy. Please try again shortly.');
+  }
+  throw new Error('Unable to sync this change with cloud storage right now.');
 }
 
 export async function testFirestoreConnection() {
@@ -110,7 +115,7 @@ export async function fetchUserFavorites(uid) {
       collection(db, 'users', uid, 'favorites'),
       where('userId', '==', uid),
       orderBy('createdAt', 'desc'),
-      limit(100),
+      limit(500),
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -155,7 +160,7 @@ export async function fetchUserHistory(uid) {
       collection(db, 'users', uid, 'history'),
       where('userId', '==', uid),
       orderBy('viewedAt', 'desc'),
-      limit(40),
+      limit(100),
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -202,7 +207,7 @@ export async function fetchUserCollections(uid) {
       collection(db, 'users', uid, 'collections'),
       where('userId', '==', uid),
       orderBy('updatedAt', 'desc'),
-      limit(25),
+      limit(50),
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -261,7 +266,7 @@ export async function fetchUserAnalyses(uid) {
       collection(db, 'users', uid, 'analyses'),
       where('userId', '==', uid),
       orderBy('createdAt', 'desc'),
-      limit(20),
+      limit(50),
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));

@@ -305,8 +305,9 @@ export const AssistantChatPanel = memo(function AssistantChatPanel({
                 Hello! I’m ArtMind AI. Let’s explore art together.
               </h3>
               <p className="text-xs text-[#57534E] leading-relaxed">
-                Ask about brushwork, color harmonies, or historical meaning across 100 public-domain
-                paintings—or start with a question below.
+                Ask about brushwork, color harmonies, or historical meaning across{' '}
+                {artworks.length ? `${artworks.length} public-domain paintings` : 'our public-domain paintings'}
+                —or start with a question below.
               </p>
             </div>
 

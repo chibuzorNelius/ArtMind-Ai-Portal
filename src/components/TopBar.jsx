@@ -19,7 +19,7 @@ export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSi
 
   return (
     <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E5DFD3]">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sm:gap-8">
         {/* Zone 1: Single-line Brand Wordmark */}
         <button
           type="button"
@@ -58,7 +58,7 @@ export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSi
               type="button"
               onClick={onSignOut}
               title={`Signed in as ${user.displayName || user.email}. Click to sign out.`}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-[#1C1917] border border-[#D6CEBE] bg-[#F3EFE7] hover:bg-[#EBE6DF] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+              className="max-w-[145px] sm:max-w-none truncate px-3.5 sm:px-4 py-2 rounded-xl text-xs font-medium text-[#1C1917] border border-[#D6CEBE] bg-[#F3EFE7] hover:bg-[#EBE6DF] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
             >
               Sign Out ({(user.displayName || 'Collector').split(' ')[0]})
             </button>

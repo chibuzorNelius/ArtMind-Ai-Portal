@@ -631,6 +631,7 @@ app.post('/api/ai/assistant/stream', aiLimiter, async (req, res) => {
       message: cleanMsg,
       history,
       groundedWorks,
+      totalArtworks: artworks.length,
       signal: abortController.signal,
       onDelta: (text) => sendEvent({ type: 'delta', text }),
     });
@@ -681,7 +682,7 @@ app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
     });
   }
 
-  // Retrieve relevant artworks from the 100-work catalogue for grounded RAG
+  // Retrieve relevant artworks from the catalogue for grounded RAG
   const { explicitWorks, groundedWorks } = buildAssistantContext(cleanMsg, contextArtworkIds);
 
   try {
@@ -689,6 +690,7 @@ app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
       message: cleanMsg,
       history,
       groundedWorks,
+      totalArtworks: artworks.length,
     });
 
     const validIds = referencedArtworkIds.filter((id) => artworksById.has(id)).slice(0, 4);

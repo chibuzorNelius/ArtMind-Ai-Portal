@@ -52,7 +52,8 @@ export function ArtAssistantView({
           </h1>
           <p className="text-[15px] text-[#57534E] mt-2 leading-relaxed">
             Explore painting techniques, compare two works side by side, and ask art-historical
-            questions grounded in ArtMind’s 100-work verified catalogue.
+            questions grounded in ArtMind’s{' '}
+            {artworks.length ? `${artworks.length}-work ` : ''}verified catalogue.
           </p>
         </div>
 
@@ -68,7 +69,7 @@ export function ArtAssistantView({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Context / Comparison Sidebar */}
-        <aside className="lg:col-span-4 rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/75 p-5 sm:p-6 space-y-5">
+        <aside className="lg:col-span-4 min-w-0 rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/75 p-5 sm:p-6 space-y-5">
           <div className="flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#1E3A8A]/10 text-[#1E3A8A] flex items-center justify-center shrink-0 mt-0.5">
               <Layers className="w-4 h-4" aria-hidden="true" />
@@ -182,7 +183,7 @@ export function ArtAssistantView({
 
         {/* Shared Modern Conversation Panel */}
         <section
-          className="lg:col-span-8 rounded-2xl border border-[#D6CEBE] overflow-hidden shadow-[0_14px_38px_-18px_rgba(28,25,23,0.16)]"
+          className="lg:col-span-8 min-w-0 rounded-2xl border border-[#D6CEBE] overflow-hidden shadow-[0_14px_38px_-18px_rgba(28,25,23,0.16)]"
           aria-label="Curator Conversation"
         >
           <AssistantChatPanel

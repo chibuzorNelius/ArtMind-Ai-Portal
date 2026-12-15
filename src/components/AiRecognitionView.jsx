@@ -182,9 +182,9 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
         </p>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 items-start">
         {/* Upload & Preview Column */}
-        <section className="lg:col-span-5 space-y-5" aria-label="Upload Painting Image">
+        <section className="lg:col-span-5 min-w-0 space-y-5" aria-label="Upload Painting Image">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -301,9 +301,9 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
         </section>
 
         {/* Results Column */}
-        <section className="lg:col-span-7 space-y-8" aria-label="Analysis Results">
+        <section className="lg:col-span-7 min-w-0 space-y-8" aria-label="Analysis Results">
           {!result && !analyzing && (
-            <div className="border border-[#E5DFD3] bg-[#F3EFE7]/50 p-10 text-center space-y-3">
+            <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/50 p-8 sm:p-10 text-center space-y-3">
               <ImagePlus className="w-8 h-8 mx-auto text-[#78716C]" aria-hidden="true" />
               <h2 className="font-display text-2xl text-[#1C1917]">
                 Ready to inspect a canvas
@@ -316,21 +316,21 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
           )}
 
           {analyzing && (
-            <div className="border border-[#E5DFD3] bg-[#F3EFE7]/60 p-10 space-y-4 animate-pulse" aria-busy="true">
+            <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/60 p-8 sm:p-10 space-y-4 animate-pulse" aria-busy="true">
               <p className="font-display text-2xl text-[#1C1917]">
                 Evaluating style, pigment harmonies, and catalogue embeddings...
               </p>
-              <div className="h-3 bg-[#E5DFD3] w-3/4" />
-              <div className="h-3 bg-[#E5DFD3] w-2/3" />
-              <div className="h-3 bg-[#E5DFD3] w-1/2" />
+              <div className="h-3 rounded bg-[#E5DFD3] w-3/4" />
+              <div className="h-3 rounded bg-[#E5DFD3] w-2/3" />
+              <div className="h-3 rounded bg-[#E5DFD3] w-1/2" />
             </div>
           )}
 
           {result?.analysis && (
             <div className="space-y-8">
-              <div className="border border-[#D6CEBE] bg-[#F3EFE7]/70 p-6 sm:p-8 space-y-6">
+              <div className="rounded-2xl border border-[#D6CEBE] bg-[#F3EFE7]/70 p-5 sm:p-8 space-y-6">
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#D6CEBE] pb-5">
-                  <div>
+                  <div className="min-w-0">
                     <p className="font-mono-tabular text-xs uppercase tracking-widest text-[#78716C]">
                       Visual Classification Estimate · {result.model}
                     </p>
@@ -347,7 +347,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                   <button
                     type="button"
                     onClick={handleSaveRecord}
-                    className="px-4 py-2 text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FBF9F5] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl text-xs font-medium border border-[#D6CEBE] bg-[#FBF9F5] text-[#1C1917] hover:bg-[#1C1917] hover:text-[#FBF9F5] transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <BookmarkCheck className="w-3.5 h-3.5" />
                     <span>Save Record</span>
@@ -357,7 +357,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                 {savedNotice && <p className="text-xs text-[#14532D] font-medium">{savedNotice}</p>}
 
                 {/* Confidence Disclosure */}
-                <div className="bg-[#FBF9F5] border border-[#E5DFD3] p-4 space-y-1.5">
+                <div className="rounded-xl bg-[#FBF9F5] border border-[#E5DFD3] p-4 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-medium text-[#1C1917]">
                       Estimated Likelihood: {result.analysis.styleConfidence?.label}
@@ -404,7 +404,7 @@ export function AiRecognitionView({ artworks, onOpenArtwork, onSaveAnalysis }) {
                         return (
                           <div key={idx} className="flex items-center gap-3 text-xs">
                             <span
-                              className="w-6 h-6 border border-[#D6CEBE] shrink-0"
+                              className="w-6 h-6 rounded-md border border-[#D6CEBE] shrink-0"
                               style={{ backgroundColor: hex }}
                               aria-hidden="true"
                             />

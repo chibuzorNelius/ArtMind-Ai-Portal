@@ -177,26 +177,26 @@ export function DashboardView({
       </header>
 
       {/* Summary KPI Strip */}
-      <section aria-label="Collector Metrics" className="grid grid-cols-2 lg:grid-cols-4 rounded-2xl overflow-hidden border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/60">
-        <div className="p-6">
+      <section aria-label="Collector Metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-px rounded-2xl overflow-hidden border border-[#E5DFD3] bg-[#E5DFD3]">
+        <div className="p-5 sm:p-6 bg-[#F3EFE7]/90">
           <p className="text-xs uppercase tracking-wider text-[#78716C]">Saved Favorites</p>
           <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
             {favoriteArtworks.length}
           </p>
         </div>
-        <div className="p-6">
+        <div className="p-5 sm:p-6 bg-[#F3EFE7]/90">
           <p className="text-xs uppercase tracking-wider text-[#78716C]">Recently Viewed</p>
           <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
             {historyArtworks.length}
           </p>
         </div>
-        <div className="p-6">
+        <div className="p-5 sm:p-6 bg-[#F3EFE7]/90">
           <p className="text-xs uppercase tracking-wider text-[#78716C]">Curated Collections</p>
           <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
             {collections.length}
           </p>
         </div>
-        <div className="p-6">
+        <div className="p-5 sm:p-6 bg-[#F3EFE7]/90">
           <p className="text-xs uppercase tracking-wider text-[#78716C]">AI Analyses Logged</p>
           <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
             {analyses.length}
@@ -257,14 +257,14 @@ export function DashboardView({
           </h2>
 
           {favoriteArtworks.length === 0 ? (
-            <div className="border border-[#E5DFD3] bg-[#F3EFE7]/50 p-8 text-sm text-[#57534E]">
+            <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/50 p-6 sm:p-8 text-sm text-[#57534E]">
               You have not saved any paintings yet. Click the heart icon on any work in the Gallery
               to build your personal collection.
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {favoriteArtworks.map((art) => (
-                <article key={art.id} className="border-b border-[#E5DFD3] pb-4 group">
+                <article key={art.id} className="rounded-2xl border border-[#E5DFD3] bg-white p-3.5 group">
                   <div className="relative">
                     <button
                       type="button"
@@ -276,13 +276,14 @@ export function DashboardView({
                         alt={art.title}
                         title={art.title}
                         aspectRatio="4 / 3"
+                        className="rounded-xl"
                       />
                     </button>
                     <button
                       type="button"
                       onClick={() => onToggleFavorite(art)}
                       aria-label={`Remove ${art.title} from favorites`}
-                      className="absolute top-2.5 right-2.5 w-8 h-8 flex items-center justify-center bg-[#9A3412] text-[#FBF9F5] cursor-pointer"
+                      className="absolute top-2.5 right-2.5 w-8 h-8 rounded-lg flex items-center justify-center bg-[#9A3412] text-[#FBF9F5] cursor-pointer"
                     >
                       <Heart className="w-4 h-4 fill-current" />
                     </button>
@@ -312,7 +313,7 @@ export function DashboardView({
               Recently Viewed
             </h2>
             {historyArtworks.length === 0 ? (
-              <p className="text-sm text-[#78716C] border border-[#E5DFD3] p-5 bg-[#F3EFE7]/40">
+              <p className="rounded-2xl text-sm text-[#78716C] border border-[#E5DFD3] p-5 bg-[#F3EFE7]/40">
                 Open any painting in the gallery to record your viewing trail.
               </p>
             ) : (
@@ -322,13 +323,13 @@ export function DashboardView({
                     key={item.artwork.id}
                     type="button"
                     onClick={() => onOpenArtwork(item.artwork)}
-                    className="w-full py-3 flex items-center gap-3 text-left hover:bg-[#F3EFE7]/70 px-2 transition-colors cursor-pointer"
+                    className="w-full py-3 flex items-center gap-3 text-left hover:bg-[#F3EFE7]/70 px-2 rounded-lg transition-colors cursor-pointer"
                   >
                     <img
                       src={item.artwork.imagePath}
                       alt={item.artwork.title}
                       referrerPolicy="no-referrer"
-                      className="w-12 h-12 object-cover bg-[#EBE6DF] shrink-0"
+                      className="w-12 h-12 rounded-lg object-cover bg-[#EBE6DF] shrink-0"
                     />
                     <div className="min-w-0 flex-1">
                       <p className="font-display text-base font-medium text-[#1C1917] truncate">
@@ -349,7 +350,7 @@ export function DashboardView({
 
           {/* Favorite Categories & Styles */}
           {(affinityBreakdown.categories.length > 0 || affinityBreakdown.styles.length > 0) && (
-            <div className="border border-[#E5DFD3] bg-[#F3EFE7]/60 p-5 space-y-4">
+            <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/60 p-5 space-y-4">
               <h3 className="font-display text-2xl font-medium text-[#1C1917]">
                 Your Discovery Affinities
               </h3>
@@ -501,7 +502,7 @@ export function DashboardView({
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {analyses.map((rec, idx) => (
-              <div key={rec.id || idx} className="border border-[#E5DFD3] bg-[#F3EFE7]/60 p-5 space-y-2">
+              <div key={rec.id || idx} className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/60 p-5 space-y-2">
                 <p className="font-mono-tabular text-[11px] text-[#78716C]">{rec.fileName}</p>
                 <h3 className="font-display text-xl font-medium text-[#1C1917]">
                   {rec.likelyStyle} · {rec.likelyCategory}

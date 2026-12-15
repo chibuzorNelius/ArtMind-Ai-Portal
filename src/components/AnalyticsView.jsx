@@ -71,39 +71,39 @@ export function AnalyticsView({ onOpenArtwork }) {
           {/* Recorded Totals */}
           <section
             aria-label="Recorded Event Totals"
-            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 rounded-2xl overflow-hidden border border-[#E5DFD3] divide-y sm:divide-y-0 sm:divide-x divide-[#E5DFD3] bg-[#F3EFE7]/60"
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px rounded-2xl overflow-hidden border border-[#E5DFD3] bg-[#E5DFD3]"
           >
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">Artwork Views</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.views}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">Favorites Added</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.favorites}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">Search Queries</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.searches}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">AI Analyses</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.analyses}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">Assistant Turns</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.assistantMessages}
               </p>
             </div>
-            <div className="p-5">
+            <div className="p-4 sm:p-5 bg-[#F3EFE7]/90">
               <p className="text-xs text-[#78716C]">Document Exports</p>
               <p className="font-mono-tabular text-3xl font-medium text-[#1C1917] mt-1">
                 {data.totals.exports}
@@ -190,7 +190,7 @@ export function AnalyticsView({ onOpenArtwork }) {
                 <ul className="divide-y divide-[#E5DFD3] text-xs">
                   {data.recentSearches.map((s, idx) => (
                     <li key={idx} className="py-2.5 flex items-center justify-between gap-3">
-                      <span className="text-[#1C1917]">“{s.query}”</span>
+                      <span className="text-[#1C1917] min-w-0 break-words">“{s.query}”</span>
                       <span className="font-mono-tabular text-[#78716C] shrink-0">
                         {new Date(s.timestamp).toLocaleTimeString()}
                       </span>

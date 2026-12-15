@@ -194,14 +194,14 @@ export function ArtworkDetailModal({
             </div>
           </div>
 
-          <div className="p-5 sm:p-10 flex items-center justify-center overflow-auto max-h-[68vh]">
+          <div className="p-4 sm:p-10 flex items-center justify-center overflow-auto max-h-[68vh]">
             <img
               src={artwork.imagePath}
               alt={`${artwork.title} by ${artwork.artist}`}
               referrerPolicy="no-referrer"
               onClick={() => setZoomed((z) => !z)}
-              className={`rounded-lg transition-transform duration-300 ease-gallery cursor-zoom-in ${
-                zoomed ? 'scale-150 cursor-zoom-out my-16' : 'max-h-[56vh] w-auto object-contain'
+              className={`rounded-lg transition-all duration-300 ease-gallery ${
+                zoomed ? 'max-h-none w-[150%] max-w-none cursor-zoom-out self-start' : 'max-h-[56vh] w-auto object-contain cursor-zoom-in'
               }`}
             />
           </div>
@@ -272,8 +272,8 @@ export function ArtworkDetailModal({
           </div>
 
           {/* Two-Column Curatorial Body & Accession Specifications */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-7 space-y-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10">
+            <div className="lg:col-span-7 min-w-0 space-y-8">
               <div>
                 <h2 className="text-xs font-semibold uppercase tracking-widest text-[#78716C] mb-3">
                   Verified Archive Description
@@ -399,7 +399,7 @@ export function ArtworkDetailModal({
             </div>
 
             {/* Right Column: Accession DL Grid & Palette */}
-            <aside className="lg:col-span-5 space-y-6">
+            <aside className="lg:col-span-5 min-w-0 space-y-6">
               <div>
                 <h2 className="text-xs font-semibold uppercase tracking-widest text-[#78716C] mb-3">
                   Dominant Extracted Palette
@@ -427,41 +427,41 @@ export function ArtworkDetailModal({
               </div>
 
               <dl className="divide-y divide-[#E5DFD3] border-y border-[#E5DFD3] text-sm">
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Movement</dt>
-                  <dd className="col-span-2 text-[#1C1917]">{artwork.style}</dd>
+                  <dd className="sm:col-span-2 text-[#1C1917] break-words">{artwork.style}</dd>
                 </div>
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Medium</dt>
-                  <dd className="col-span-2 text-[#1C1917]">{artwork.medium}</dd>
+                  <dd className="sm:col-span-2 text-[#1C1917] break-words">{artwork.medium}</dd>
                 </div>
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Support</dt>
-                  <dd className="col-span-2 text-[#1C1917]">{artwork.support}</dd>
+                  <dd className="sm:col-span-2 text-[#1C1917] break-words">{artwork.support}</dd>
                 </div>
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Dimensions</dt>
-                  <dd className="col-span-2 font-mono-tabular text-xs text-[#1C1917]">
+                  <dd className="sm:col-span-2 font-mono-tabular text-xs text-[#1C1917] break-words">
                     {artwork.dimensions}
                   </dd>
                 </div>
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Department</dt>
-                  <dd className="col-span-2 text-[#1C1917]">{artwork.department}</dd>
+                  <dd className="sm:col-span-2 text-[#1C1917] break-words">{artwork.department}</dd>
                 </div>
-                <div className="py-3 grid grid-cols-3 gap-2">
+                <div className="py-3 grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-2">
                   <dt className="text-xs uppercase tracking-wider text-[#78716C]">Attribution</dt>
-                  <dd className="col-span-2 text-[#1C1917] space-y-1">
+                  <dd className="sm:col-span-2 text-[#1C1917] space-y-1 min-w-0">
                     <p>{artwork.sourceName}</p>
                     <p className="text-xs text-[#78716C]">{artwork.license}</p>
                     <a
                       href={artwork.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs text-[#1E3A8A] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-[#1E3A8A] hover:underline break-all"
                     >
                       <span>View Museum Record</span>
-                      <ExternalLink className="w-3 h-3" />
+                      <ExternalLink className="w-3 h-3 shrink-0" />
                     </a>
                   </dd>
                 </div>

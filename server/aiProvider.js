@@ -592,7 +592,7 @@ function matchReferencedArtworkIds(replyText, groundedWorks = []) {
 }
 
 export async function generateAssistantReply(
-  { message, history = [], groundedWorks = [] },
+  { message, history = [], groundedWorks = [], totalArtworks = null },
   clientOverride = null,
 ) {
   const ai = getAiClient(clientOverride);
@@ -602,6 +602,7 @@ export async function generateAssistantReply(
 
   const { chat } = getAiModels();
   const { userPrompt } = buildAssistantPromptPayload({ message, history, groundedWorks });
+  const catalogueLabel = totalArtworks ? `${totalArtworks} verified public-domain paintings` : 'verified public-domain paintings';
 
   const { model: usedModel, result: interaction } = await runWithModelFallback(
     chat,
@@ -609,7 +610,7 @@ export async function generateAssistantReply(
       withTimeout(
         ai.interactions.create({
           model: activeModel,
-          system_instruction: `You are the ArtMind AI Curator Assistant inside a digital art museum with 100 verified public-domain paintings across 6 categories (${CORE_CATEGORIES.join(', ')}).
+          system_instruction: `You are the ArtMind AI Curator Assistant inside a digital art museum with ${catalogueLabel} across ${CORE_CATEGORIES.length} categories (${CORE_CATEGORIES.join(', ')}).
 Rules:
 1. Ground references to ArtMind artworks ONLY in the Retrieved ArtMind Catalogue Records provided in the prompt. Never fabricate accession numbers, museum holdings, or unretrieved catalogue entries.
 2. Clearly distinguish verified museum metadata (dates, medium, museum, dimensions) from AI art-historical interpretation.
@@ -648,7 +649,7 @@ Rules:
 }
 
 export async function streamAssistantReply(
-  { message, history = [], groundedWorks = [], onDelta, signal },
+  { message, history = [], groundedWorks = [], totalArtworks = null, onDelta, signal },
   clientOverride = null,
 ) {
   const ai = getAiClient(clientOverride);
@@ -658,8 +659,9 @@ export async function streamAssistantReply(
 
   const { chat } = getAiModels();
   const { userPrompt } = buildAssistantPromptPayload({ message, history, groundedWorks });
+  const catalogueLabel = totalArtworks ? `${totalArtworks} verified public-domain paintings` : 'verified public-domain paintings';
 
-  const systemInstruction = `You are the ArtMind AI Curator Assistant inside a digital art museum with 100 verified public-domain paintings across 6 categories (${CORE_CATEGORIES.join(', ')}).
+  const systemInstruction = `You are the ArtMind AI Curator Assistant inside a digital art museum with ${catalogueLabel} across ${CORE_CATEGORIES.length} categories (${CORE_CATEGORIES.join(', ')}).
 Rules:
 1. Ground references to ArtMind artworks ONLY in the Retrieved ArtMind Catalogue Records provided in the prompt. Never fabricate accession numbers, museum holdings, or unretrieved catalogue entries.
 2. Clearly distinguish verified museum metadata (dates, medium, museum, dimensions) from AI art-historical interpretation.

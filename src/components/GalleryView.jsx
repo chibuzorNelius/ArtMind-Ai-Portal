@@ -111,7 +111,7 @@ export function GalleryView({
                 <p className="font-mono-tabular text-xs uppercase tracking-[0.2em] text-[#9A3412] mb-3">
                   Exhibition Catalogue · {artworks.length} Public-Domain Masterworks
                 </p>
-                <h1 className="font-display text-4xl sm:text-5xl lg:text-[54px] font-medium leading-[1.04] text-[#1C1917] text-balance mb-4">
+                <h1 className="font-display text-[32px] sm:text-5xl lg:text-[54px] font-medium leading-[1.06] text-[#1C1917] text-balance mb-4">
                   Curatorial discovery across six centuries of painting
                 </h1>
                 <p className="text-[15px] sm:text-base text-[#44403C] leading-relaxed max-w-xl mb-7">
@@ -122,11 +122,11 @@ export function GalleryView({
               </div>
 
               <div className="space-y-5">
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3">
                   <button
                     type="button"
                     onClick={() => onOpenArtwork(activeHero)}
-                    className="px-6 py-3 rounded-xl text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                    className="w-full sm:w-auto px-6 py-3 rounded-xl text-sm font-medium bg-[#1C1917] text-[#FBF9F5] hover:bg-[#1E3A8A] transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                   >
                     <span>Inspect Featured Work</span>
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -134,9 +134,9 @@ export function GalleryView({
                   <button
                     type="button"
                     onClick={() => onNavigate('recognition')}
-                    className="px-5 py-3 rounded-xl text-sm font-medium border border-[#D6CEBE] bg-white/80 text-[#1C1917] hover:bg-white hover:border-[#1E3A8A] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    className="w-full sm:w-auto px-5 py-3 rounded-xl text-sm font-medium border border-[#D6CEBE] bg-white/80 text-[#1C1917] hover:bg-white hover:border-[#1E3A8A] transition-colors inline-flex items-center justify-center gap-2 sm:whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <ImagePlus className="w-4 h-4 text-[#1E3A8A]" aria-hidden="true" />
+                    <ImagePlus className="w-4 h-4 text-[#1E3A8A] shrink-0" aria-hidden="true" />
                     <span>Upload Painting for AI Analysis</span>
                   </button>
                 </div>
@@ -226,7 +226,7 @@ export function GalleryView({
           onSubmit={handleSearchFormSubmit}
           className="flex flex-col sm:flex-row gap-2.5 p-2 rounded-2xl bg-white border border-[#D6CEBE] shadow-[0_8px_24px_-16px_rgba(28,25,23,0.16)]"
         >
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <label htmlFor="gallery-search-input" className="sr-only">
               Search paintings by title, artist, color, mood, or style
             </label>
@@ -239,8 +239,8 @@ export function GalleryView({
               type="search"
               value={filters.query}
               onChange={(e) => onFilterChange('query', e.target.value)}
-              placeholder='Search by artist, pigment, or mood (e.g. "Paintings with blue and gold")'
-              className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-transparent text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
+              placeholder='Search by artist, color, or mood…'
+              className="w-full min-w-0 pl-10 pr-10 py-2.5 rounded-xl bg-transparent text-sm text-[#1C1917] placeholder:text-[#78716C] focus:outline-none"
             />
             {filters.query && (
               <button
@@ -254,13 +254,13 @@ export function GalleryView({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
             <button
               type="submit"
               disabled={searchLoading}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-sm font-medium bg-gradient-to-r from-[#1E3A8A] to-[#2648A6] text-[#FBF9F5] hover:from-[#172554] hover:to-[#1E3A8A] disabled:opacity-60 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+              className="flex-1 sm:flex-none px-4 sm:px-5 py-2.5 rounded-xl text-sm font-medium bg-gradient-to-r from-[#1E3A8A] to-[#2648A6] text-[#FBF9F5] hover:from-[#172554] hover:to-[#1E3A8A] disabled:opacity-60 transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
             >
-              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{searchLoading ? 'Interpreting…' : 'Smart Search'}</span>
             </button>
 
@@ -268,13 +268,13 @@ export function GalleryView({
               type="button"
               onClick={() => setShowAdvancedFilters((p) => !p)}
               aria-expanded={showAdvancedFilters}
-              className={`px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex-1 sm:flex-none px-3.5 sm:px-4 py-2.5 rounded-xl text-sm font-medium border transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer ${
                 showAdvancedFilters
                   ? 'border-[#1C1917] bg-[#1C1917] text-[#FBF9F5]'
                   : 'border-[#D6CEBE] bg-[#F3EFE7]/75 text-[#1C1917] hover:bg-[#EBE6DF]'
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Refine Filters</span>
             </button>
           </div>
@@ -460,17 +460,17 @@ export function GalleryView({
             paintings{filteredArtworks.length !== artworks.length ? ` (${artworks.length} total)` : ''}
           </p>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
             {!showAdvancedFilters && (
-              <div className="flex items-center gap-2">
-                <label htmlFor="inline-sort" className="text-xs text-[#78716C]">
+              <div className="flex items-center gap-2 min-w-0">
+                <label htmlFor="inline-sort" className="text-xs text-[#78716C] shrink-0">
                   Sort:
                 </label>
                 <select
                   id="inline-sort"
                   value={filters.sortBy}
                   onChange={(e) => onFilterChange('sortBy', e.target.value)}
-                  className="text-xs bg-white border border-[#D6CEBE] rounded-lg px-2.5 py-1.5 text-[#1C1917] focus:outline-none focus:border-[#1E3A8A]"
+                  className="text-xs bg-white border border-[#D6CEBE] rounded-lg px-2.5 py-1.5 text-[#1C1917] focus:outline-none focus:border-[#1E3A8A] max-w-full"
                 >
                   <option value="relevance">Curated / Relevance</option>
                   <option value="title">Title (A–Z)</option>
@@ -486,7 +486,7 @@ export function GalleryView({
               <button
                 type="button"
                 onClick={onResetFilters}
-                className="text-xs font-medium text-[#9A3412] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs font-medium text-[#9A3412] hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Reset filters</span>

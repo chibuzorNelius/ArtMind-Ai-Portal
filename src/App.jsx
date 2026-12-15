@@ -99,7 +99,7 @@ export default function App() {
     activeArtwork: selectedArtwork,
   });
 
-  // Load 100-artwork museum catalogue from Express API
+  // Load curated museum catalogue from Express API
   useEffect(() => {
     const controller = new AbortController();
     setLoadingCatalogue(true);
