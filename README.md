@@ -120,6 +120,14 @@ npm run build
 NODE_ENV=production npm start
 ```
 
+### Deploying to Vercel
+
+This repository includes `vercel.json` and `api/index.js` so Vercel serves the built Vite frontend (`dist/`) alongside the Express `/api/*` serverless routes:
+
+1. Push the updated repository to GitHub and redeploy on Vercel.
+2. In **Vercel Project Settings → Environment Variables**, add `GEMINI_API_KEY` (and redeploy).
+3. In **Firebase Console → Authentication → Settings → Authorized domains**, add your Vercel domain (e.g., `art-mind-ai-portal.vercel.app`) so Google Sign-In works there.
+
 ---
 
 ## 8. Known Limitations

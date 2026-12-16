@@ -91,8 +91,11 @@ ArtMind runs as a unified Node.js/Express application serving both the backend A
 ├── package.json                    # Scripts (dev, start, build, preview, clean, test, lint) & deps
 ├── README.md                       # Plain-English guide & quickstart
 ├── doc.md                          # Complete technical documentation (this file)
-├── server.js                       # Express HTTP server, /api/* endpoints, caches, Vite/dist serving
+├── server.js                       # Express + Vite/dist standalone Node HTTP server
+├── vercel.json                     # Vercel build, static SPA, and /api/* serverless routing
 ├── vite.config.js                  # Vite configuration with @tailwindcss/vite & DISABLE_HMR support
+├── api/
+│   └── index.js                    # Vercel Serverless Function entrypoint exporting Express app
 ├── data/                           # Server runtime JSON stores (auto-created / tmp fallback)
 │   ├── analytics.json              # Recorded real interaction telemetry
 │   ├── catalogue-embeddings.json   # Cached Gemini catalogue vector embeddings
@@ -102,6 +105,7 @@ ArtMind runs as a unified Node.js/Express application serving both the backend A
 ├── scripts/
 │   └── fetch-collection.mjs        # Open-access museum importer (CMA + Met APIs + palette extractor)
 ├── server/
+│   ├── app.js                      # Shared Express API routes, caches, and middleware
 │   ├── aiProvider.js               # Modular Gemini SDK wrapper, prompt orchestration, fallback logic
 │   ├── aiProvider.test.js          # Unit tests for Gemini helpers, model fallback, and error mapping
 │   ├── security.js                 # Magic-byte image validation, rate limiters, headers, catalogue hash
@@ -385,23 +389,20 @@ NODE_ENV=production npm start
 
 ## 15. Deployment Guide & Production Hosting Notes
 
-1. **Choose a Node.js-Capable Host**:
-   - Suitable platforms: **Render, Railway, Fly.io, Google Cloud Run, DigitalOcean App Platform, or a Node VPS**.
-   - Static-only hosts (GitHub Pages, Netlify static-only, plain S3) **cannot** execute `server.js` or `/api/*` proxy routes.
-2. **Build & Start Configuration**:
-   - Build Command: `npm install && npm run build`
-   - Start Command: `npm start` (executes `node server.js`, set `NODE_ENV=production`)
-   - Exposed Port: `3000` (or platform-injected `PORT` environment variable)
-3. **Set Secrets in Host Environment**:
-   - Configure `GEMINI_API_KEY` (and `NODE_ENV=production`) via your hosting provider's secret manager rather than uploading `.env`.
-4. **Configure Firebase for Your Production Domain**:
-   - In **Firebase Console → Authentication → Settings → Authorized domains**, add your deployed production hostname (e.g., `your-app.onrender.com`) or Google Sign-In popups will be rejected on the new origin.
+1. **Choose a Node.js or Serverless-Capable Host**:
+   - **Vercel** (`vercel.json` + `api/index.js`): Builds `dist/` via `npm run build` and routes `/api/*` requests to the shared Express app (`server/app.js`) with a `60s` function timeout and `src/data/artworks.json` + `data/*.json` bundled.
+   - **Full Node.js hosts** (**Render, Railway, Fly.io, Google Cloud Run, DigitalOcean App Platform, or a Node VPS**): Execute `npm start` (`node server.js`, `NODE_ENV=production`) on port `3000` (or platform-injected `PORT`).
+   - Static-only hosts (GitHub Pages, plain S3) **cannot** execute `/api/*` routes.
+2. **Set Secrets in Host Environment**:
+   - Configure `GEMINI_API_KEY` (and `NODE_ENV=production` on Node hosts) in your hosting provider's Environment Variables / Secret Manager rather than uploading `.env`.
+3. **Configure Firebase for Your Production Domain**:
+   - In **Firebase Console → Authentication → Settings → Authorized domains**, add your deployed production hostname (for example `art-mind-ai-portal.vercel.app`) or Google Sign-In popups will be rejected on the new origin.
    - If deploying your own Firebase project instead of reusing `firebase-applet-config.json`:
      1. Replace `firebase-applet-config.json` with your project's Web App config and Firestore database ID.
      2. Deploy `firestore.rules` and `firestore.indexes.json` via `firebase deploy --only firestore`.
-5. **Ephemeral vs. Persistent Disks**:
+4. **Ephemeral vs. Persistent Disks**:
    - `public/artworks/*.jpg` and `src/data/artworks.json` are bundled in the repository and read-only at runtime.
-   - `data/analytics.json`, `data/insights-cache.json`, and `data/catalogue-embeddings.json` are runtime caches; attach a persistent volume mounted at `./data` if you want server analytics and caches to survive container redeploys.
+   - `data/analytics.json`, `data/insights-cache.json`, and `data/catalogue-embeddings.json` seed read-only deployments (like Vercel) while writing runtime updates to `os.tmpdir()` (`artmind-data`). Attach a persistent volume at `./data` on long-lived Node hosts if server analytics and caches should survive redeploys.
 
 ---
 
