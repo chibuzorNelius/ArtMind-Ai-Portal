@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Heart,
   ImagePlus,
+  Lock,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -37,6 +38,7 @@ export function GalleryView({
   onToggleFavorite,
   onOpenArtwork,
   onNavigate,
+  user,
   loading,
   error,
 }) {
@@ -146,6 +148,7 @@ export function GalleryView({
                   >
                     <ImagePlus className="w-4 h-4 text-[#1E3A8A] shrink-0" aria-hidden="true" />
                     <span>Upload Painting for AI Analysis</span>
+                    {!user && <Lock className="w-3.5 h-3.5 text-[#78716C] shrink-0" aria-hidden="true" />}
                   </button>
                 </div>
 
@@ -313,9 +316,20 @@ export function GalleryView({
               <span className="font-semibold text-[#1E3A8A]">{searchMeta.method}: </span>
               <span>{searchMeta.intent?.explanation}</span>
             </div>
-            {searchMeta.aiWarning && (
-              <span className="text-[#9A3412] font-medium">{searchMeta.aiWarning}</span>
-            )}
+            <div className="flex items-center gap-3">
+              {searchMeta.aiWarning && (
+                <span className="text-[#9A3412] font-medium">{searchMeta.aiWarning}</span>
+              )}
+              {searchMeta.needsAuthForAi && !user && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('signin')}
+                  className="font-medium text-[#1E3A8A] hover:underline cursor-pointer shrink-0"
+                >
+                  Sign in for AI Smart Search
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -454,7 +468,7 @@ export function GalleryView({
                 <option value="artist">Artist (A–Z)</option>
                 <option value="date-asc">Chronological (Oldest first)</option>
                 <option value="date-desc">Chronological (Newest first)</option>
-                <option value="popularity">Most Viewed</option>
+                {user && <option value="popularity">Most Viewed</option>}
               </select>
             </div>
           </div>
@@ -485,7 +499,7 @@ export function GalleryView({
                   <option value="artist">Artist (A–Z)</option>
                   <option value="date-asc">Earliest Date</option>
                   <option value="date-desc">Latest Date</option>
-                  <option value="popularity">Most Viewed</option>
+                  {user && <option value="popularity">Most Viewed</option>}
                 </select>
               </div>
             )}
@@ -605,21 +619,30 @@ export function GalleryView({
                     <button
                       type="button"
                       onClick={() => handleFavoriteClick(artwork)}
-                      aria-label={
-                        isFav
-                          ? `Remove ${artwork.title} from favorites`
-                          : `Save ${artwork.title} to favorites`
+                      title={
+                        !user
+                          ? 'Sign in with Google to save favorites'
+                          : isFav
+                            ? 'Remove from favorites'
+                            : 'Save to favorites'
                       }
-                      aria-pressed={isFav}
+                      aria-label={
+                        !user
+                          ? `Sign in to save ${artwork.title} to favorites`
+                          : isFav
+                            ? `Remove ${artwork.title} from favorites`
+                            : `Save ${artwork.title} to favorites`
+                      }
+                      aria-pressed={user ? isFav : false}
                       className={`absolute top-2.5 right-2.5 w-10 h-10 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center border transition-all duration-150 cursor-pointer shadow-xs ${
                         poppedFavId === artwork.id ? 'animate-heart-pop' : ''
                       } ${
-                        isFav
+                        user && isFav
                           ? 'bg-[#9A3412] text-[#FBF9F5] border-[#9A3412]'
                           : 'bg-white/92 text-[#1C1917] border-[#D6CEBE] opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#1C1917] hover:text-[#FBF9F5]'
                       }`}
                     >
-                      <Heart className={`w-4 h-4 ${isFav ? 'fill-current' : ''}`} aria-hidden="true" />
+                      <Heart className={`w-4 h-4 ${user && isFav ? 'fill-current' : ''}`} aria-hidden="true" />
                     </button>
                   </div>
 

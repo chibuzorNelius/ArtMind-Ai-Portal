@@ -1,4 +1,4 @@
-export function Footer({ onNavigate, artworkCount }) {
+export function Footer({ onNavigate, artworkCount, user }) {
   return (
     <footer className="border-t border-[#E5DFD3] bg-[#F3EFE7]/75 mt-16 pb-20 sm:pb-12">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-8 py-10 sm:py-12 grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
@@ -39,6 +39,11 @@ export function Footer({ onNavigate, artworkCount }) {
           <button type="button" onClick={() => onNavigate('analytics')} className="py-1.5 hover:text-[#1E3A8A] transition-colors cursor-pointer">
             Analytics
           </button>
+          {!user && (
+            <button type="button" onClick={() => onNavigate('signin')} className="py-1.5 font-medium text-[#1E3A8A] hover:underline transition-colors cursor-pointer">
+              Sign In
+            </button>
+          )}
         </nav>
       </div>
     </footer>

@@ -32,6 +32,7 @@ import {
   createRateLimiter,
   validateImagePayload,
 } from './security.js';
+import { optionalFirebaseAuth, requireFirebaseAuth } from './auth.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const PORT = Number(process.env.PORT) || 3000;
@@ -347,17 +348,17 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-app.get('/api/artworks', (_req, res) => {
+app.get('/api/artworks', optionalFirebaseAuth, (req, res) => {
   res.json({
     artworks,
     facets,
-    popularity: getPopularityMap(),
+    popularity: req.user ? getPopularityMap() : {},
     total: artworks.length,
     aiConfigured: getAiConfig().configured,
   });
 });
 
-app.get('/api/artworks/:id', (req, res) => {
+app.get('/api/artworks/:id', optionalFirebaseAuth, (req, res) => {
   const art = artworksById.get(req.params.id);
   if (!art) {
     return res.status(404).json({ error: 'Artwork not found in catalogue.' });
@@ -368,11 +369,11 @@ app.get('/api/artworks/:id', (req, res) => {
   return res.json({
     artwork: art,
     related,
-    cachedInsight: insightsCache[art.id] || null,
+    cachedInsight: req.user ? insightsCache[art.id] || null : null,
   });
 });
 
-app.post('/api/search/interpret', searchLimiter, async (req, res) => {
+app.post('/api/search/interpret', requireFirebaseAuth, searchLimiter, async (req, res) => {
   const query = String(req.body?.query || '').trim();
   if (!query) {
     return res.status(400).json({ error: 'Query cannot be empty.' });
@@ -453,7 +454,7 @@ app.post('/api/search/interpret', searchLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/ai/analyze-image', aiLimiter, async (req, res) => {
+app.post('/api/ai/analyze-image', requireFirebaseAuth, aiLimiter, async (req, res) => {
   const { imageBase64, mimeType, fileName } = req.body || {};
 
   const validation = validateImagePayload({ imageBase64, mimeType });
@@ -565,7 +566,7 @@ app.post('/api/ai/analyze-image', aiLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/ai/artwork-insight', aiLimiter, async (req, res) => {
+app.post('/api/ai/artwork-insight', requireFirebaseAuth, aiLimiter, async (req, res) => {
   const artworkId = String(req.body?.artworkId || '').trim();
   const art = artworksById.get(artworkId);
   if (!art) {
@@ -615,7 +616,7 @@ function buildAssistantContext(cleanMsg, contextArtworkIds = []) {
   return { explicitWorks, groundedWorks };
 }
 
-app.post('/api/ai/assistant/stream', aiLimiter, async (req, res) => {
+app.post('/api/ai/assistant/stream', requireFirebaseAuth, aiLimiter, async (req, res) => {
   const { message, history = [], contextArtworkIds = [] } = req.body || {};
   const cleanMsg = String(message || '').trim();
   if (!cleanMsg) {
@@ -691,7 +692,7 @@ app.post('/api/ai/assistant/stream', aiLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
+app.post('/api/ai/assistant', requireFirebaseAuth, aiLimiter, async (req, res) => {
   const { message, history = [], contextArtworkIds = [] } = req.body || {};
   const cleanMsg = String(message || '').trim();
   if (!cleanMsg) {
@@ -740,7 +741,7 @@ app.post('/api/ai/assistant', aiLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/ai/recommendations', aiLimiter, async (req, res) => {
+app.post('/api/ai/recommendations', requireFirebaseAuth, aiLimiter, async (req, res) => {
   const favoriteIds = (Array.isArray(req.body?.favoriteIds) ? req.body.favoriteIds : [])
     .filter((id) => typeof id === 'string')
     .map((id) => id.trim())
@@ -805,7 +806,7 @@ app.post('/api/ai/recommendations', aiLimiter, async (req, res) => {
   }
 });
 
-app.get('/api/analytics', (_req, res) => {
+app.get('/api/analytics', requireFirebaseAuth, (_req, res) => {
   const topViewed = Object.entries(analyticsState.viewsByArtwork || {})
     .map(([id, count]) => ({ artwork: artworksById.get(id), count }))
     .filter((x) => x.artwork)
@@ -832,7 +833,7 @@ app.get('/api/analytics', (_req, res) => {
   });
 });
 
-app.post('/api/analytics/event', analyticsLimiter, (req, res) => {
+app.post('/api/analytics/event', requireFirebaseAuth, analyticsLimiter, (req, res) => {
   const ok = recordAnalyticsEvent(req.body);
   if (!ok) {
     return res.status(400).json({ error: 'Invalid analytics event payload.' });

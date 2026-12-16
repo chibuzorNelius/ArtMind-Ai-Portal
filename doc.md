@@ -165,7 +165,7 @@ ArtMind runs as a unified Node.js/Express application serving both the backend A
 - Accepts **JPEG, PNG, or WebP** uploads up to **6 MB** (via drag-and-drop, file picker, or the built-in **Load Sample Painting** action).
 - Compresses images over `300 KB` in-browser via HTML `<canvas>` (`maxEdge = 1024px`, JPEG `0.84`) before uploading to `POST /api/ai/analyze-image`.
 - Displays probabilistic style classification, confidence score & explicit caveat, category estimate, subject summary, extracted pigment swatches, visual evidence bullets, and up to **6** visually/thematically related catalogue paintings.
-- Signed-in collectors can save analysis records to Firestore; guest visitors save them locally in `localStorage`.
+- Signed-in collectors can save analysis records to Firebase Firestore; unauthenticated users are redirected to `/signin` before accessing AI Recognition.
 
 ### 5.4 Art Assistant & Artwork Comparison (`ArtAssistantView.jsx`, `FloatingAiAssistant.jsx`, `useAssistantChat.js`)
 - **Dual Surfaces**: Full-page study view (**Art Assistant** tab) plus a persistent **Ask ArtMind AI** bottom-right floating launcher & drawer on all other tabs. When already on the dedicated Assistant page, the launcher focuses the active composer instead of spawning a duplicate drawer.
@@ -264,7 +264,7 @@ Firebase integration lives in `src/services/firebase.js`, initialized from `fire
 
 ### Authentication Flow
 - **Google Sign-In Popup (`signInWithGoogle`)**: Uses `GoogleAuthProvider` + `signInWithPopup` (zero custom server auth secrets required).
-- **Guest Mode**: Unauthenticated users can explore all gallery features, save favorites, track history, organize collections, and save AI recognition logs in `localStorage` (`artmind_guest_*_v1` keys).
+- **Access Control & Route Guards**: Unauthenticated visitors may browse the public gallery, perform local filtering/search, and inspect individual artwork records/exports. Protected routes (`/recognition`, `/assistant`, `/dashboard`, `/analytics`) and protected backend endpoints (`/api/ai/*`, `/api/analytics*`, `/api/search/interpret`) verify Firebase ID tokens (`server/auth.js`) against Google's official Firebase public X.509 certificates and redirect unauthenticated browser requests to `/signin` with intended destination preservation.
 
 ### Cloud Firestore Schema
 Named Firestore database ID configured in `firebase-applet-config.json`: `ai-studio-b8115a33-73a5-49c3-8d41-712ced8d5309`.
@@ -427,8 +427,8 @@ ArtMind combines automated Node unit tests, static linting, production Vite bund
 
 ## 17. Known Limitations & Honest Engineering Trade-offs
 
-- **Authenticated Google Sign-In Popup Flow**: Interactive Google OAuth popup sign-in requires a real Google user session and browser popup interaction, so automated headless browser verification tested guest (`localStorage`) user journeys while `firestore.rules` and Firebase queries were validated via ESLint rules linting and static code inspection.
-- **Zero-Auth Public Analytics Route**: `GET /api/analytics` and `POST /api/analytics/event` intentionally track anonymous session counts (`views`, `searches`, `exports`, etc.) without storing PII or requiring login; in high-traffic public deployments, `analyticsLimiter` protects disk writes from floods.
+- **Authenticated Google Sign-In Popup Flow**: Interactive Google OAuth popup sign-in requires a real Google user session in the browser, so backend token verification (`server/auth.js`) and HTTP route access control (`server/app.js`) are verified via Node unit/integration tests using RS256 test keys alongside ESLint Firebase security rules linting.
+- **Protected Analytics & AI Endpoints**: `/api/analytics`, `/api/analytics/event`, `/api/search/interpret`, and all `/api/ai/*` endpoints require a verified Firebase Bearer ID token (`401 AUTH_REQUIRED` when missing, `403 EMAIL_UNVERIFIED` if email is unverified).
 - **No Offline Service Worker**: ArtMind requires the Express server for `/api/*` endpoints and Gemini calls; there is currently no PWA service worker cache for offline browsing.
 - **No Synthetic AI Provenance Guarantees**: Gemini artwork recognition (`AiRecognitionView`) and AI curatorial commentary (`ArtworkDetailModal`) produce visual style estimates and interpretative prose clearly labeled as AI-generated and must not be treated as physical conservation authentication.
 - **Single-Instance File Persistence**: Runtime caches (`data/analytics.json`, `data/insights-cache.json`, `data/catalogue-embeddings.json`) and in-memory LRU caches assume a single Node.js instance; scaling horizontally across multiple replicas would benefit from shared Redis/database storage.

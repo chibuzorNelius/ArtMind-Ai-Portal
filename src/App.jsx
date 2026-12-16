@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { TopBar } from './components/TopBar.jsx';
 import { Footer } from './components/Footer.jsx';
 import { GalleryView } from './components/GalleryView.jsx';
@@ -8,9 +9,10 @@ import { ArtAssistantView } from './components/ArtAssistantView.jsx';
 import { DashboardView } from './components/DashboardView.jsx';
 import { AnalyticsView } from './components/AnalyticsView.jsx';
 import { FloatingAiAssistant } from './components/FloatingAiAssistant.jsx';
+import { SignInView } from './components/SignInView.jsx';
 import { useAssistantChat } from './hooks/useAssistantChat.js';
-import { safeFetchJson } from './services/apiClient.js';
-import { extractFacets, filterAndSortArtworks } from './utils/catalogueEngine.js';
+import { safeFetchJson, setAuthTokenProvider } from './services/apiClient.js';
+import { extractFacets, filterAndSortArtworks, parseNaturalQuery } from './utils/catalogueEngine.js';
 import {
   addUserFavorite,
   createUserCollection,
@@ -20,6 +22,7 @@ import {
   fetchUserCollections,
   fetchUserFavorites,
   fetchUserHistory,
+  getAuthToken,
   recordUserHistory,
   removeUserFavorite,
   saveUserAnalysis,
@@ -30,28 +33,58 @@ import {
   updateUserCollectionArtworks,
 } from './services/firebase.js';
 
-const STORAGE_KEYS = {
-  favorites: 'artmind_guest_favorites_v1',
-  history: 'artmind_guest_history_v1',
-  collections: 'artmind_guest_collections_v1',
-  analyses: 'artmind_guest_analyses_v1',
-  searches: 'artmind_guest_searches_v1',
+setAuthTokenProvider(getAuthToken);
+
+const PUBLIC_VIEWS = new Set(['gallery', 'signin']);
+const PROTECTED_VIEWS = new Set(['recognition', 'assistant', 'dashboard', 'analytics']);
+const ALL_VIEWS = new Set([...PUBLIC_VIEWS, ...PROTECTED_VIEWS]);
+
+const VIEW_LABELS = {
+  recognition: 'AI Painting Recognition Studio',
+  assistant: 'AI Art Assistant',
+  dashboard: 'Personal Study & Collector Dashboard',
+  analytics: 'Collection Analytics',
 };
 
-function readLocal(key, fallback) {
+const VIEW_TO_PATH = {
+  gallery: '/',
+  recognition: '/recognition',
+  assistant: '/assistant',
+  dashboard: '/dashboard',
+  analytics: '/analytics',
+  signin: '/signin',
+};
+
+function getViewFromLocation() {
+  if (typeof window === 'undefined') return 'gallery';
   try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    const params = new URLSearchParams(window.location.search);
+    const paramView = params.get('view');
+    if (paramView && ALL_VIEWS.has(paramView)) {
+      return paramView;
+    }
+    const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+    if (!cleanPath || cleanPath === 'gallery') return 'gallery';
+    if (ALL_VIEWS.has(cleanPath)) return cleanPath;
   } catch {
-    return fallback;
+    // ignore URL access errors in restricted environments
   }
+  return 'gallery';
 }
 
-function writeLocal(key, value) {
+function syncUrlForView(view, { replace = false } = {}) {
+  if (typeof window === 'undefined') return;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    const url = new URL(window.location.href);
+    url.searchParams.delete('view');
+    url.pathname = VIEW_TO_PATH[view] || '/';
+    if (replace) {
+      window.history.replaceState({}, '', url);
+    } else {
+      window.history.pushState({}, '', url);
+    }
   } catch {
-    // ignore storage quota errors
+    // ignore History API restrictions in sandboxed frames
   }
 }
 
@@ -66,7 +99,7 @@ const DEFAULT_FILTERS = {
 };
 
 export default function App() {
-  const [activeView, setActiveView] = useState('gallery');
+  const [activeView, setActiveView] = useState(() => getViewFromLocation());
   const [artworks, setArtworks] = useState([]);
   const [popularityMap, setPopularityMap] = useState({});
   const [loadingCatalogue, setLoadingCatalogue] = useState(true);
@@ -84,13 +117,19 @@ export default function App() {
 
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [statusBanner, setStatusBanner] = useState('');
 
-  const [favorites, setFavorites] = useState(() => readLocal(STORAGE_KEYS.favorites, []));
-  const [history, setHistory] = useState(() => readLocal(STORAGE_KEYS.history, []));
-  const [collections, setCollections] = useState(() => readLocal(STORAGE_KEYS.collections, []));
-  const [analyses, setAnalyses] = useState(() => readLocal(STORAGE_KEYS.analyses, []));
-  const [recentSearches, setRecentSearches] = useState(() => readLocal(STORAGE_KEYS.searches, []));
+  const intendedDestRef = useRef(null);
+  const pendingActionRef = useRef(null);
+  const [intendedFeatureLabel, setIntendedFeatureLabel] = useState('');
+
+  const [favorites, setFavorites] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [collections, setCollections] = useState([]);
+  const [analyses, setAnalyses] = useState([]);
+  const [recentSearches, setRecentSearches] = useState([]);
 
   const assistantChat = useAssistantChat({
     artworks,
@@ -99,19 +138,22 @@ export default function App() {
     activeArtwork: selectedArtwork,
   });
 
+  const refreshCatalogue = useCallback(async (signal) => {
+    const data = await safeFetchJson('/api/artworks', { signal, timeoutMs: 15000 });
+    const list = data.artworks || [];
+    setArtworks(list);
+    setPopularityMap(data.popularity || {});
+    setAiConfigured(Boolean(data.aiConfigured));
+    setCatalogueError('');
+    return list;
+  }, []);
+
   // Load curated museum catalogue from Express API
   useEffect(() => {
     const controller = new AbortController();
     setLoadingCatalogue(true);
-    safeFetchJson('/api/artworks', { signal: controller.signal, timeoutMs: 15000 })
-      .then((data) => {
-        const list = data.artworks || [];
-        setArtworks(list);
-        setPopularityMap(data.popularity || {});
-        setAiConfigured(Boolean(data.aiConfigured));
-        setCatalogueError('');
-
-        // Support deep link ?artwork=art-001
+    refreshCatalogue(controller.signal)
+      .then((list) => {
         const params = new URLSearchParams(window.location.search);
         const targetId = params.get('artwork');
         if (targetId) {
@@ -132,7 +174,28 @@ export default function App() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [refreshCatalogue]);
+
+  // Sync browser back/forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      const nextView = getViewFromLocation();
+      if (PROTECTED_VIEWS.has(nextView) && authReady && !user) {
+        intendedDestRef.current = {
+          view: nextView,
+          label: VIEW_LABELS[nextView] || '',
+          action: null,
+        };
+        setIntendedFeatureLabel(VIEW_LABELS[nextView] || '');
+        setActiveView('signin');
+        syncUrlForView('signin', { replace: true });
+      } else {
+        setActiveView(nextView);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [authReady, user]);
 
   // Initialize Firebase connection check & auth listener
   useEffect(() => {
@@ -140,7 +203,9 @@ export default function App() {
     const unsub = subscribeAuth(async (firebaseUser) => {
       setUser(firebaseUser);
       setAuthReady(true);
+
       if (firebaseUser?.uid) {
+        setAuthError('');
         try {
           await ensureUserProfile(firebaseUser);
           const [favs, hist, cols, anas] = await Promise.all([
@@ -155,25 +220,136 @@ export default function App() {
           setAnalyses(anas);
         } catch (err) {
           console.error('Failed to sync cloud profile:', err);
-          setStatusBanner('Cloud sync encountered a permissions error; local session remains active.');
+          setStatusBanner('Cloud sync encountered a permissions error. Verify your Google account email.');
         }
+
+        // Hydrate authenticated catalogue metadata (popularity counts)
+        refreshCatalogue().catch(() => {});
       } else {
-        setFavorites(readLocal(STORAGE_KEYS.favorites, []));
-        setHistory(readLocal(STORAGE_KEYS.history, []));
-        setCollections(readLocal(STORAGE_KEYS.collections, []));
-        setAnalyses(readLocal(STORAGE_KEYS.analyses, []));
+        setFavorites([]);
+        setHistory([]);
+        setCollections([]);
+        setAnalyses([]);
+        setRecentSearches([]);
+        setPopularityMap({});
+        setAssistantDrawerOpen(false);
+        setFilters((prev) => (prev.sortBy === 'popularity' ? { ...prev, sortBy: 'relevance' } : prev));
       }
     });
     return () => unsub();
-  }, []);
+  }, [refreshCatalogue]);
 
-  const recordServerEvent = useCallback((payload) => {
-    fetch('/api/analytics/event', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }).catch(() => {});
-  }, []);
+  // Enforce route guard once Firebase Auth initialization completes
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user && PROTECTED_VIEWS.has(activeView)) {
+      const label = VIEW_LABELS[activeView] || '';
+      if (!intendedDestRef.current) {
+        intendedDestRef.current = { view: activeView, label, action: null };
+      }
+      setIntendedFeatureLabel(intendedDestRef.current.label || label);
+      setActiveView('signin');
+      syncUrlForView('signin', { replace: true });
+    }
+  }, [authReady, user, activeView]);
+
+  const navigateToView = useCallback(
+    (targetView) => {
+      if (!ALL_VIEWS.has(targetView)) return;
+
+      if (PROTECTED_VIEWS.has(targetView) && authReady && !user) {
+        const label = VIEW_LABELS[targetView] || '';
+        intendedDestRef.current = { view: targetView, label, action: null };
+        setIntendedFeatureLabel(label);
+        setAuthError('');
+        setActiveView('signin');
+        syncUrlForView('signin');
+        return;
+      }
+
+      if (targetView !== 'signin') {
+        intendedDestRef.current = null;
+        setIntendedFeatureLabel('');
+      }
+      setAuthError('');
+      setActiveView(targetView);
+      syncUrlForView(targetView);
+    },
+    [authReady, user],
+  );
+
+  const requestAuthForFeature = useCallback(
+    ({ view = 'gallery', label = '', action = null } = {}) => {
+      intendedDestRef.current = { view, label, action };
+      setIntendedFeatureLabel(label);
+      setAuthError('');
+      setSelectedArtwork(null);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('artwork');
+        window.history.replaceState({}, '', url);
+      } catch {
+        // ignore URL errors
+      }
+      setActiveView('signin');
+      syncUrlForView('signin');
+    },
+    [],
+  );
+
+  const recordServerEvent = useCallback(
+    (payload) => {
+      if (!user?.uid) return;
+      safeFetchJson('/api/analytics/event', {
+        method: 'POST',
+        body: payload,
+        timeoutMs: 10000,
+      }).catch(() => {});
+    },
+    [user?.uid],
+  );
+
+  // Resume intended destination right after sign-in completes
+  useEffect(() => {
+    if (!authReady || !user?.uid) return;
+    const pending = intendedDestRef.current;
+
+    if (pending) {
+      intendedDestRef.current = null;
+      setIntendedFeatureLabel('');
+      if (pending.action) {
+        pendingActionRef.current = pending.action;
+      }
+
+      const targetView = ALL_VIEWS.has(pending.view) ? pending.view : 'gallery';
+      setActiveView(targetView);
+      syncUrlForView(targetView, { replace: true });
+    } else if (activeView === 'signin') {
+      setActiveView('gallery');
+      syncUrlForView('gallery', { replace: true });
+    }
+  }, [authReady, user?.uid, activeView]);
+
+  // Execute any pending artwork action once catalogue & session are ready
+  const { pinPrimaryArtwork, resetChat } = assistantChat;
+  useEffect(() => {
+    if (!authReady || !user?.uid || !artworks.length || !pendingActionRef.current) return;
+    const act = pendingActionRef.current;
+    pendingActionRef.current = null;
+
+    if (!act?.artworkId) return;
+    const art = artworks.find((a) => a.id === act.artworkId);
+    if (!art) return;
+
+    if (act.type === 'ask-assistant') {
+      pinPrimaryArtwork(art.id);
+      if (activeView !== 'assistant') {
+        setAssistantDrawerOpen(true);
+      }
+    } else if (act.type === 'inspect-artwork' || act.type === 'favorite') {
+      setSelectedArtwork(art);
+    }
+  }, [authReady, user?.uid, artworks, activeView, pinPrimaryArtwork]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -217,13 +393,27 @@ export default function App() {
         return;
       }
 
+      if (!user?.uid) {
+        const deterministic = parseNaturalQuery(clean);
+        setSearchMeta({
+          aiInterpreted: false,
+          method: 'Local catalogue matching',
+          needsAuthForAi: true,
+          intent: {
+            categories: deterministic.inferredCategories,
+            styles: deterministic.inferredStyles,
+            colors: deterministic.inferredColors,
+            keywords: deterministic.keywords,
+            explanation:
+              'Matched locally against museum titles, artists, movements, and pigment families.',
+          },
+        });
+        return;
+      }
+
       setSearchLoading(true);
       recordServerEvent({ type: 'search', query: clean, detail: clean });
-      setRecentSearches((prev) => {
-        const next = [clean, ...prev.filter((q) => q !== clean)].slice(0, 12);
-        writeLocal(STORAGE_KEYS.searches, next);
-        return next;
-      });
+      setRecentSearches((prev) => [clean, ...prev.filter((q) => q !== clean)].slice(0, 12));
 
       try {
         const data = await safeFetchJson('/api/search/interpret', {
@@ -254,7 +444,7 @@ export default function App() {
         }
       }
     },
-    [recordServerEvent],
+    [user?.uid, recordServerEvent],
   );
 
   const handleOpenArtwork = useCallback(
@@ -270,10 +460,9 @@ export default function App() {
         // Ignore History API restriction in sandboxed frames
       }
 
-      recordServerEvent({ type: 'view', artworkId: artwork.id });
-      setPopularityMap((prev) => ({ ...prev, [artwork.id]: (prev[artwork.id] || 0) + 1 }));
-
       if (user?.uid) {
+        recordServerEvent({ type: 'view', artworkId: artwork.id });
+        setPopularityMap((prev) => ({ ...prev, [artwork.id]: (prev[artwork.id] || 0) + 1 }));
         try {
           await recordUserHistory(user.uid, artwork);
           const updated = await fetchUserHistory(user.uid);
@@ -281,23 +470,6 @@ export default function App() {
         } catch (err) {
           console.error('History update error:', err);
         }
-      } else {
-        setHistory((prev) => {
-          const existing = prev.find((h) => (h.artworkId || h.id) === artwork.id);
-          const next = [
-            {
-              artworkId: artwork.id,
-              title: artwork.title,
-              category: artwork.category,
-              style: artwork.style,
-              viewCount: (existing?.viewCount || 0) + 1,
-              viewedAt: new Date().toISOString(),
-            },
-            ...prev.filter((h) => (h.artworkId || h.id) !== artwork.id),
-          ].slice(0, 40);
-          writeLocal(STORAGE_KEYS.history, next);
-          return next;
-        });
       }
     },
     [user?.uid, recordServerEvent],
@@ -317,25 +489,26 @@ export default function App() {
   const handleToggleFavorite = useCallback(
     async (artwork) => {
       if (!artwork?.id) return;
+      if (!user?.uid) {
+        requestAuthForFeature({
+          view: 'gallery',
+          label: `Saving "${artwork.title}" to Favorites`,
+          action: { type: 'favorite', artworkId: artwork.id },
+        });
+        return;
+      }
+
       const alreadyFav = favoriteIds.has(artwork.id);
 
       if (alreadyFav) {
         recordServerEvent({ type: 'unfavorite', artworkId: artwork.id });
-        if (user?.uid) {
-          setFavorites((prev) => prev.filter((f) => (f.artworkId || f.id) !== artwork.id));
-          try {
-            await removeUserFavorite(user.uid, artwork.id);
-          } catch {
-            const fresh = await fetchUserFavorites(user.uid);
-            setFavorites(fresh);
-            setStatusBanner('Could not remove favorite from cloud storage.');
-          }
-        } else {
-          setFavorites((prev) => {
-            const next = prev.filter((f) => (f.artworkId || f.id) !== artwork.id);
-            writeLocal(STORAGE_KEYS.favorites, next);
-            return next;
-          });
+        setFavorites((prev) => prev.filter((f) => (f.artworkId || f.id) !== artwork.id));
+        try {
+          await removeUserFavorite(user.uid, artwork.id);
+        } catch {
+          const fresh = await fetchUserFavorites(user.uid);
+          setFavorites(fresh);
+          setStatusBanner('Could not remove favorite from cloud storage.');
         }
       } else {
         recordServerEvent({ type: 'favorite', artworkId: artwork.id });
@@ -347,104 +520,74 @@ export default function App() {
           style: artwork.style,
           createdAt: new Date().toISOString(),
         };
-        if (user?.uid) {
-          setFavorites((prev) => [entry, ...prev.filter((f) => (f.artworkId || f.id) !== artwork.id)]);
-          try {
-            await addUserFavorite(user.uid, artwork);
-          } catch {
-            const fresh = await fetchUserFavorites(user.uid);
-            setFavorites(fresh);
-            setStatusBanner('Could not save favorite to cloud storage.');
-          }
-        } else {
-          setFavorites((prev) => {
-            const next = [entry, ...prev.filter((f) => (f.artworkId || f.id) !== artwork.id)];
-            writeLocal(STORAGE_KEYS.favorites, next);
-            return next;
-          });
+        setFavorites((prev) => [entry, ...prev.filter((f) => (f.artworkId || f.id) !== artwork.id)]);
+        try {
+          await addUserFavorite(user.uid, artwork);
+        } catch {
+          const fresh = await fetchUserFavorites(user.uid);
+          setFavorites(fresh);
+          setStatusBanner('Could not save favorite to cloud storage.');
         }
       }
     },
-    [favoriteIds, user?.uid, recordServerEvent],
+    [favoriteIds, user?.uid, recordServerEvent, requestAuthForFeature],
   );
 
   const handleCreateCollection = useCallback(
     async ({ name, notes }) => {
-      if (user?.uid) {
-        try {
-          const id = await createUserCollection(user.uid, { name, notes, artworkIds: [] });
-          const cols = await fetchUserCollections(user.uid);
-          setCollections(cols);
-          return id;
-        } catch (err) {
-          setStatusBanner('Could not create collection in cloud storage.');
-          throw err;
-        }
+      if (!user?.uid) {
+        requestAuthForFeature({ view: 'dashboard', label: 'Curated Collections' });
+        return null;
       }
-      const newCol = {
-        id: `col-${Date.now().toString(36)}`,
-        name,
-        notes,
-        artworkIds: [],
-        createdAt: new Date().toISOString(),
-      };
-      setCollections((prev) => {
-        const next = [newCol, ...prev];
-        writeLocal(STORAGE_KEYS.collections, next);
-        return next;
-      });
-      return newCol.id;
+      try {
+        const id = await createUserCollection(user.uid, { name, notes, artworkIds: [] });
+        const cols = await fetchUserCollections(user.uid);
+        setCollections(cols);
+        return id;
+      } catch (err) {
+        setStatusBanner('Could not create collection in cloud storage.');
+        throw err;
+      }
     },
-    [user?.uid],
+    [user?.uid, requestAuthForFeature],
   );
 
   const handleAddToCollection = useCallback(
     async (collectionId, artworkId) => {
+      if (!user?.uid) {
+        requestAuthForFeature({ view: 'dashboard', label: 'Curated Collections' });
+        return;
+      }
       const target = collections.find((c) => c.id === collectionId);
       if (!target) return;
       const nextIds = Array.from(new Set([...(target.artworkIds || []), artworkId])).slice(0, 50);
 
-      if (user?.uid) {
-        try {
-          await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
-          const cols = await fetchUserCollections(user.uid);
-          setCollections(cols);
-        } catch (err) {
-          setStatusBanner('Could not update collection in cloud storage.');
-          throw err;
-        }
-      } else {
-        setCollections((prev) => {
-          const next = prev.map((c) => (c.id === collectionId ? { ...c, artworkIds: nextIds } : c));
-          writeLocal(STORAGE_KEYS.collections, next);
-          return next;
-        });
+      try {
+        await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
+        const cols = await fetchUserCollections(user.uid);
+        setCollections(cols);
+      } catch (err) {
+        setStatusBanner('Could not update collection in cloud storage.');
+        throw err;
       }
     },
-    [collections, user?.uid],
+    [collections, user?.uid, requestAuthForFeature],
   );
 
   const handleRemoveFromCollection = useCallback(
     async (collectionId, artworkId) => {
+      if (!user?.uid) return;
       const target = collections.find((c) => c.id === collectionId);
       if (!target) return;
       const nextIds = (target.artworkIds || []).filter((id) => id !== artworkId);
 
-      if (user?.uid) {
-        try {
-          await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
-          const cols = await fetchUserCollections(user.uid);
-          setCollections(cols);
-        } catch (err) {
-          setStatusBanner('Could not remove artwork from collection in cloud storage.');
-          throw err;
-        }
-      } else {
-        setCollections((prev) => {
-          const next = prev.map((c) => (c.id === collectionId ? { ...c, artworkIds: nextIds } : c));
-          writeLocal(STORAGE_KEYS.collections, next);
-          return next;
-        });
+      try {
+        await updateUserCollectionArtworks(user.uid, collectionId, nextIds);
+        const cols = await fetchUserCollections(user.uid);
+        setCollections(cols);
+      } catch (err) {
+        setStatusBanner('Could not remove artwork from collection in cloud storage.');
+        throw err;
       }
     },
     [collections, user?.uid],
@@ -452,21 +595,14 @@ export default function App() {
 
   const handleDeleteCollection = useCallback(
     async (collectionId) => {
-      if (user?.uid) {
-        try {
-          await deleteUserCollection(user.uid, collectionId);
-          const cols = await fetchUserCollections(user.uid);
-          setCollections(cols);
-        } catch (err) {
-          setStatusBanner('Could not delete collection from cloud storage.');
-          throw err;
-        }
-      } else {
-        setCollections((prev) => {
-          const next = prev.filter((c) => c.id !== collectionId);
-          writeLocal(STORAGE_KEYS.collections, next);
-          return next;
-        });
+      if (!user?.uid) return;
+      try {
+        await deleteUserCollection(user.uid, collectionId);
+        const cols = await fetchUserCollections(user.uid);
+        setCollections(cols);
+      } catch (err) {
+        setStatusBanner('Could not delete collection from cloud storage.');
+        throw err;
       }
     },
     [user?.uid],
@@ -474,45 +610,75 @@ export default function App() {
 
   const handleSaveAnalysis = useCallback(
     async (record) => {
-      if (user?.uid) {
-        try {
-          await saveUserAnalysis(user.uid, record);
-          const fresh = await fetchUserAnalyses(user.uid);
-          setAnalyses(fresh);
-        } catch (err) {
-          setStatusBanner('Could not save analysis record to cloud storage.');
-          throw err;
-        }
-      } else {
-        setAnalyses((prev) => {
-          const next = [{ ...record, id: `ana-${Date.now().toString(36)}` }, ...prev].slice(0, 20);
-          writeLocal(STORAGE_KEYS.analyses, next);
-          return next;
-        });
+      if (!user?.uid) {
+        requestAuthForFeature({ view: 'recognition', label: 'AI Painting Recognition Studio' });
+        return;
+      }
+      try {
+        await saveUserAnalysis(user.uid, record);
+        const fresh = await fetchUserAnalyses(user.uid);
+        setAnalyses(fresh);
+      } catch (err) {
+        setStatusBanner('Could not save analysis record to cloud storage.');
+        throw err;
       }
     },
-    [user?.uid],
+    [user?.uid, requestAuthForFeature],
   );
 
-  const handleSignIn = async () => {
+  const handleGoogleSignIn = async () => {
     setStatusBanner('');
+    setAuthError('');
+    setSigningIn(true);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setStatusBanner(err?.message || 'Sign-in was cancelled or blocked.');
+      const msg = err?.message || 'Sign-in was cancelled or blocked.';
+      setAuthError(msg);
+      if (activeView !== 'signin') {
+        setStatusBanner(msg);
+      }
+    } finally {
+      setSigningIn(false);
     }
+  };
+
+  const handleTopBarSignIn = () => {
+    if (activeView === 'signin') {
+      handleGoogleSignIn();
+      return;
+    }
+    navigateToView('signin');
   };
 
   const handleSignOut = async () => {
     setStatusBanner('');
+    setAuthError('');
+    intendedDestRef.current = null;
+    pendingActionRef.current = null;
+    setIntendedFeatureLabel('');
     try {
       await signOutUser();
+      resetChat();
+      setAssistantDrawerOpen(false);
+      if (PROTECTED_VIEWS.has(activeView)) {
+        setActiveView('gallery');
+        syncUrlForView('gallery', { replace: true });
+      }
     } catch (err) {
       setStatusBanner(err?.message || 'Could not sign out.');
     }
   };
 
   const handleAskAssistantFromDetail = (artwork) => {
+    if (!user?.uid) {
+      requestAuthForFeature({
+        view: 'assistant',
+        label: `Asking ArtMind AI about "${artwork.title}"`,
+        action: { type: 'ask-assistant', artworkId: artwork.id },
+      });
+      return;
+    }
     assistantChat.pinPrimaryArtwork(artwork.id);
     handleCloseArtwork();
     if (activeView === 'assistant') {
@@ -527,14 +693,17 @@ export default function App() {
     return artworks.find((a) => a.id === targetId) || null;
   }, [artworks, assistantChat.compareA, selectedArtwork?.id]);
 
+  const isCheckingProtectedAuth = !authReady && PROTECTED_VIEWS.has(activeView);
+  const canRenderProtectedView = authReady && Boolean(user);
+
   return (
     <div className="min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917]">
       <TopBar
         activeView={activeView}
-        onNavigate={setActiveView}
+        onNavigate={navigateToView}
         user={user}
         authReady={authReady}
-        onSignIn={handleSignIn}
+        onSignIn={handleTopBarSignIn}
         onSignOut={handleSignOut}
       />
 
@@ -555,6 +724,18 @@ export default function App() {
       )}
 
       <div className="flex-1">
+        {isCheckingProtectedAuth && (
+          <main className="max-w-[680px] mx-auto px-4 sm:px-8 py-20 text-center">
+            <div className="rounded-2xl border border-[#E5DFD3] bg-[#F3EFE7]/70 p-8 sm:p-10 space-y-3">
+              <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#1E3A8A]" aria-hidden="true" />
+              <p className="font-display text-2xl text-[#1C1917]">Verifying session…</p>
+              <p className="text-xs text-[#57534E]">
+                Checking your Google authentication state before loading protected study tools.
+              </p>
+            </div>
+          </main>
+        )}
+
         {activeView === 'gallery' && (
           <GalleryView
             artworks={artworks}
@@ -569,13 +750,24 @@ export default function App() {
             favoriteIds={favoriteIds}
             onToggleFavorite={handleToggleFavorite}
             onOpenArtwork={handleOpenArtwork}
-            onNavigate={setActiveView}
+            onNavigate={navigateToView}
+            user={user}
             loading={loadingCatalogue}
             error={catalogueError}
           />
         )}
 
-        {activeView === 'recognition' && (
+        {activeView === 'signin' && (
+          <SignInView
+            intendedFeatureLabel={intendedFeatureLabel}
+            authError={authError}
+            signingIn={signingIn}
+            onGoogleSignIn={handleGoogleSignIn}
+            onBackToGallery={() => navigateToView('gallery')}
+          />
+        )}
+
+        {activeView === 'recognition' && canRenderProtectedView && (
           <AiRecognitionView
             artworks={artworks}
             onOpenArtwork={handleOpenArtwork}
@@ -583,22 +775,22 @@ export default function App() {
           />
         )}
 
-        {activeView === 'assistant' && (
+        {activeView === 'assistant' && canRenderProtectedView && (
           <ArtAssistantView
             artworks={artworks}
             chatState={assistantChat}
             onOpenArtwork={handleOpenArtwork}
-            onNavigate={setActiveView}
+            onNavigate={navigateToView}
             composerInputRef={assistantPageInputRef}
           />
         )}
 
-        {activeView === 'dashboard' && (
+        {activeView === 'dashboard' && canRenderProtectedView && (
           <DashboardView
             artworks={artworks}
             aiConfigured={aiConfigured}
             user={user}
-            onSignIn={handleSignIn}
+            onSignIn={handleGoogleSignIn}
             favorites={favorites}
             history={history}
             collections={collections}
@@ -610,37 +802,39 @@ export default function App() {
             onCreateCollection={handleCreateCollection}
             onDeleteCollection={handleDeleteCollection}
             onRemoveFromCollection={handleRemoveFromCollection}
-            onNavigate={setActiveView}
+            onNavigate={navigateToView}
           />
         )}
 
-        {activeView === 'analytics' && (
+        {activeView === 'analytics' && canRenderProtectedView && (
           <AnalyticsView onOpenArtwork={handleOpenArtwork} />
         )}
       </div>
 
-      <Footer onNavigate={setActiveView} artworkCount={artworks.length} />
+      <Footer onNavigate={navigateToView} artworkCount={artworks.length} user={user} />
 
-      <FloatingAiAssistant
-        isOpen={assistantDrawerOpen}
-        onToggle={() => setAssistantDrawerOpen((prev) => !prev)}
-        onClose={() => setAssistantDrawerOpen(false)}
-        activeView={activeView}
-        modalOpen={Boolean(selectedArtwork)}
-        artworks={artworks}
-        pinnedArtwork={pinnedArtworkForDrawer}
-        onClearPinnedArtwork={
-          assistantChat.compareA ? () => assistantChat.setCompareA('') : undefined
-        }
-        onPinArtwork={assistantChat.pinPrimaryArtwork}
-        chatState={assistantChat}
-        onOpenArtwork={handleOpenArtwork}
-        onNavigate={setActiveView}
-        onFocusPageComposer={() => {
-          assistantPageInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          assistantPageInputRef.current?.focus();
-        }}
-      />
+      {authReady && Boolean(user) && (
+        <FloatingAiAssistant
+          isOpen={assistantDrawerOpen}
+          onToggle={() => setAssistantDrawerOpen((prev) => !prev)}
+          onClose={() => setAssistantDrawerOpen(false)}
+          activeView={activeView}
+          modalOpen={Boolean(selectedArtwork)}
+          artworks={artworks}
+          pinnedArtwork={pinnedArtworkForDrawer}
+          onClearPinnedArtwork={
+            assistantChat.compareA ? () => assistantChat.setCompareA('') : undefined
+          }
+          onPinArtwork={assistantChat.pinPrimaryArtwork}
+          chatState={assistantChat}
+          onOpenArtwork={handleOpenArtwork}
+          onNavigate={navigateToView}
+          onFocusPageComposer={() => {
+            assistantPageInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            assistantPageInputRef.current?.focus();
+          }}
+        />
+      )}
 
       {selectedArtwork && (
         <ArtworkDetailModal
@@ -653,9 +847,13 @@ export default function App() {
           onAskAssistant={handleAskAssistantFromDetail}
           collections={collections}
           onAddToCollection={handleAddToCollection}
-          onRecordExport={(id, fmt) =>
-            recordServerEvent({ type: 'export', artworkId: id, detail: `${fmt} export` })
-          }
+          user={user}
+          onRequireAuth={requestAuthForFeature}
+          onRecordExport={(id, fmt) => {
+            if (user?.uid) {
+              recordServerEvent({ type: 'export', artworkId: id, detail: `${fmt} export` });
+            }
+          }}
         />
       )}
     </div>

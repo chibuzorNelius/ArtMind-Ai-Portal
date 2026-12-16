@@ -38,11 +38,23 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export function handleFirestoreError(error, operationType, path) {
   const code = String(error?.code || '').toLowerCase();
   const rawMessage = error instanceof Error ? error.message : String(error);
-  console.error('Firestore Error:', { operationType, path, code: code || 'unknown', message: rawMessage });
+  const current = auth.currentUser;
+  const errInfo = {
+    error: rawMessage,
+    operationType,
+    path,
+    authInfo: {
+      userId: current?.uid || null,
+      email: current?.email || null,
+      emailVerified: current?.emailVerified ?? null,
+    },
+  };
+  console.error('Firestore Error:', JSON.stringify(errInfo));
 
   if (code.includes('permission-denied')) {
     throw new Error('Cloud sync permission was denied. Verify your Google account email and security rules.');
@@ -51,7 +63,7 @@ export function handleFirestoreError(error, operationType, path) {
     throw new Error('Please sign in again to sync with cloud storage.');
   }
   if (code.includes('unavailable') || rawMessage.includes('offline')) {
-    throw new Error('Cloud storage is temporarily unreachable. Your session remains available locally.');
+    throw new Error('Cloud storage is temporarily unreachable. Please retry in a moment.');
   }
   if (code.includes('resource-exhausted')) {
     throw new Error('Cloud storage quota is temporarily busy. Please try again shortly.');
@@ -75,8 +87,36 @@ export function subscribeAuth(callback) {
   return onAuthStateChanged(auth, callback);
 }
 
+export async function getAuthToken(forceRefresh = false) {
+  if (!auth.currentUser) return null;
+  try {
+    return await auth.currentUser.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}
+
 export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+  try {
+    return await signInWithPopup(auth, googleProvider);
+  } catch (error) {
+    const code = String(error?.code || '');
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Google sign-in was cancelled before completion.', { cause: error });
+    }
+    if (code === 'auth/popup-blocked') {
+      throw new Error('Sign-in popup was blocked by your browser. Allow popups for this site and try again.', {
+        cause: error,
+      });
+    }
+    if (code === 'auth/unauthorized-domain') {
+      throw new Error(
+        'This domain is not yet authorized in Firebase Authentication. Add this hostname to Authorized Domains in Firebase Console.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
 }
 
 export async function signOutUser() {

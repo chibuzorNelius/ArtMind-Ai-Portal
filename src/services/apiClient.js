@@ -1,7 +1,25 @@
 /**
  * Shared API client helper with safe JSON parsing, AbortController timeout,
- * and clear separation between network connectivity errors and backend HTTP errors.
+ * Firebase Bearer token attachment, and clear separation between network and HTTP errors.
  */
+
+let authTokenProvider = null;
+
+export function setAuthTokenProvider(provider) {
+  authTokenProvider = typeof provider === 'function' ? provider : null;
+}
+
+async function resolveAuthHeaders(headers = {}, forceRefresh = false) {
+  if (headers.Authorization || headers.authorization || !authTokenProvider) {
+    return {};
+  }
+  try {
+    const token = await authTokenProvider(forceRefresh);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
 
 export class ApiRequestError extends Error {
   constructor(message, { status = 0, code = 'API_ERROR', isNetworkError = false } = {}) {
@@ -35,20 +53,31 @@ export async function safeFetchJson(
   }
 
   try {
-    const fetchOpts = {
-      method,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...headers,
-      },
-      signal: controller.signal,
+    const executeFetch = async (forceRefreshToken = false) => {
+      const authHeaders = await resolveAuthHeaders(headers, forceRefreshToken);
+      const fetchOpts = {
+        method,
+        headers: {
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+          ...authHeaders,
+          ...headers,
+        },
+        signal: controller.signal,
+      };
+      if (body !== undefined) {
+        fetchOpts.body = typeof body === 'string' ? body : JSON.stringify(body);
+      }
+      return fetch(url, fetchOpts);
     };
 
-    if (body !== undefined) {
-      fetchOpts.body = typeof body === 'string' ? body : JSON.stringify(body);
+    let res = await executeFetch(false);
+    if (res.status === 401 && authTokenProvider && !headers.Authorization && !headers.authorization) {
+      const refreshed = await resolveAuthHeaders(headers, true);
+      if (refreshed.Authorization) {
+        res = await executeFetch(true);
+      }
     }
 
-    const res = await fetch(url, fetchOpts);
     const rawText = await res.text();
     let parsed = null;
     if (rawText) {
@@ -135,16 +164,28 @@ export async function streamPostSse(
   }
 
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-        ...headers,
-      },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-      signal: controller.signal,
-    });
+    const openStream = async (forceRefreshToken = false) => {
+      const authHeaders = await resolveAuthHeaders(headers, forceRefreshToken);
+      return fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          ...authHeaders,
+          ...headers,
+        },
+        body: typeof body === 'string' ? body : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    };
+
+    let res = await openStream(false);
+    if (res.status === 401 && authTokenProvider && !headers.Authorization && !headers.authorization) {
+      const refreshed = await resolveAuthHeaders(headers, true);
+      if (refreshed.Authorization) {
+        res = await openStream(true);
+      }
+    }
 
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('text/event-stream')) {

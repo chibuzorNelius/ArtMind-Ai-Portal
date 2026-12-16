@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Menu, X } from 'lucide-react';
+import { Lock, Menu, X } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { id: 'gallery', label: 'Gallery' },
-  { id: 'recognition', label: 'AI Recognition' },
-  { id: 'assistant', label: 'Art Assistant' },
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'analytics', label: 'Analytics' },
+  { id: 'gallery', label: 'Gallery', protected: false },
+  { id: 'recognition', label: 'AI Recognition', protected: true },
+  { id: 'assistant', label: 'Art Assistant', protected: true },
+  { id: 'dashboard', label: 'Dashboard', protected: true },
+  { id: 'analytics', label: 'Analytics', protected: true },
 ];
 
 export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSignOut }) {
@@ -42,19 +42,22 @@ export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSi
         <nav className="hidden md:flex items-center gap-7" aria-label="Primary">
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
+            const showLock = item.protected && authReady && !user;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`text-sm font-medium whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] ${
+                title={showLock ? `${item.label} (Sign in required)` : item.label}
+                className={`text-sm font-medium whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E3A8A] ${
                   isActive
                     ? 'text-[#1E3A8A] border-[#1E3A8A]'
                     : 'text-[#57534E] border-transparent hover:text-[#1C1917] hover:border-[#D6CEBE]'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {showLock && <Lock className="w-3 h-3 opacity-60 shrink-0" aria-hidden="true" />}
               </button>
             );
           })}
@@ -75,7 +78,12 @@ export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSi
             <button
               type="button"
               onClick={onSignIn}
-              className="px-3.5 sm:px-4 py-2 rounded-xl text-xs font-medium text-[#FBF9F5] bg-[#1C1917] hover:bg-[#1E3A8A] transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A]"
+              aria-current={activeView === 'signin' ? 'page' : undefined}
+              className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A8A] ${
+                activeView === 'signin'
+                  ? 'bg-[#1E3A8A] text-[#FBF9F5]'
+                  : 'text-[#FBF9F5] bg-[#1C1917] hover:bg-[#1E3A8A]'
+              }`}
             >
               Sign In
             </button>
@@ -100,17 +108,19 @@ export function TopBar({ activeView, onNavigate, user, authReady, onSignIn, onSi
         >
           {NAV_ITEMS.map((item) => {
             const isActive = activeView === item.id;
+            const showLock = item.protected && authReady && !user;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => handleNav(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                className={`text-left px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors flex items-center justify-between gap-2 cursor-pointer ${
                   isActive ? 'bg-[#F3EFE7] text-[#1E3A8A]' : 'text-[#57534E] hover:bg-[#F3EFE7]'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                {showLock && <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" aria-hidden="true" />}
               </button>
             );
           })}

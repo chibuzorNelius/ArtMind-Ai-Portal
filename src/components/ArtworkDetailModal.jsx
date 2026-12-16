@@ -6,6 +6,7 @@ import {
   FileText,
   FolderPlus,
   Heart,
+  Lock,
   MessageSquare,
   Share2,
   Sparkles,
@@ -28,6 +29,8 @@ export function ArtworkDetailModal({
   collections,
   onAddToCollection,
   onRecordExport,
+  user,
+  onRequireAuth,
 }) {
   const [zoomed, setZoomed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -61,7 +64,10 @@ export function ArtworkDetailModal({
   }, [artwork?.id, onClose]);
 
   useEffect(() => {
-    if (!artwork?.id) return;
+    if (!artwork?.id || !user?.uid) {
+      setInsight(null);
+      return;
+    }
     const controller = new AbortController();
     safeFetchJson(`/api/artworks/${encodeURIComponent(artwork.id)}`, {
       signal: controller.signal,
@@ -76,7 +82,7 @@ export function ArtworkDetailModal({
         // Non-fatal; cached insight stays empty until user requests generation
       });
     return () => controller.abort();
-  }, [artwork?.id]);
+  }, [artwork?.id, user?.uid]);
 
   if (!artwork) return null;
 
@@ -114,6 +120,14 @@ export function ArtworkDetailModal({
   };
 
   const handleGenerateInsight = async () => {
+    if (!user?.uid) {
+      onRequireAuth?.({
+        view: 'gallery',
+        label: `AI Curatorial Commentary for "${artwork.title}"`,
+        action: { type: 'inspect-artwork', artworkId: artwork.id },
+      });
+      return;
+    }
     setInsightLoading(true);
     setInsightError('');
     try {
@@ -240,15 +254,17 @@ export function ArtworkDetailModal({
               <button
                 type="button"
                 onClick={() => onToggleFavorite(artwork)}
-                aria-pressed={isFavorite}
+                aria-pressed={user ? isFavorite : false}
                 className={`px-4 py-2.5 rounded-xl text-xs font-medium border transition-colors inline-flex items-center gap-2 cursor-pointer ${
-                  isFavorite
+                  user && isFavorite
                     ? 'bg-[#9A3412] text-[#FBF9F5] border-[#9A3412]'
                     : 'bg-[#F3EFE7] text-[#1C1917] border-[#D6CEBE] hover:bg-[#EBE6DF]'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
-                <span>{isFavorite ? 'Saved to Favorites' : 'Save to Favorites'}</span>
+                <Heart className={`w-4 h-4 ${user && isFavorite ? 'fill-current' : ''}`} />
+                <span>
+                  {!user ? 'Sign in to Favorite' : isFavorite ? 'Saved to Favorites' : 'Save to Favorites'}
+                </span>
               </button>
 
               <button
@@ -257,7 +273,7 @@ export function ArtworkDetailModal({
                 className="px-4 py-2.5 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] transition-colors inline-flex items-center gap-2 cursor-pointer shadow-xs"
               >
                 <MessageSquare className="w-4 h-4" />
-                <span>Ask ArtMind AI</span>
+                <span>{user ? 'Ask ArtMind AI' : 'Sign in to Ask AI'}</span>
               </button>
 
               <button
@@ -304,16 +320,27 @@ export function ArtworkDetailModal({
                       Generated visual interpretation — distinct from verified museum archive facts above.
                     </p>
                   </div>
-                  {!insight && (
+                  {!user ? (
                     <button
                       type="button"
                       onClick={handleGenerateInsight}
-                      disabled={insightLoading}
-                      className="px-4 py-2 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
+                      className="px-4 py-2 rounded-xl text-xs font-medium border border-[#1E3A8A] bg-white text-[#1E3A8A] hover:bg-[#1E3A8A] hover:text-[#FBF9F5] transition-colors inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>{insightLoading ? 'Generating…' : 'Generate AI Interpretation'}</span>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Sign in for AI Commentary</span>
                     </button>
+                  ) : (
+                    !insight && (
+                      <button
+                        type="button"
+                        onClick={handleGenerateInsight}
+                        disabled={insightLoading}
+                        className="px-4 py-2 rounded-xl text-xs font-medium bg-[#1E3A8A] text-[#FBF9F5] hover:bg-[#172554] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>{insightLoading ? 'Generating…' : 'Generate AI Interpretation'}</span>
+                      </button>
+                    )
                   )}
                 </div>
 
@@ -382,7 +409,7 @@ export function ArtworkDetailModal({
                   {exportStatus && <span className="text-xs text-[#57534E]">{exportStatus}</span>}
                 </div>
 
-                {collections?.length > 0 && (
+                {user && collections?.length > 0 && (
                   <div className="flex items-center gap-2 min-w-0 max-w-full">
                     <FolderPlus className="w-4 h-4 text-[#78716C] shrink-0" aria-hidden="true" />
                     <label htmlFor="add-to-col-select" className="sr-only">
